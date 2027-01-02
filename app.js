@@ -2,14 +2,15 @@
   "use strict";
 
   const STORAGE_KEY = "health-compass-profile-v1";
-  const steps = ["Основные параметры", "Сведения о здоровье", "Продукты", "Активность", "Паспорт здоровья"];
+  const steps = ["Основные параметры", "Диагнозы и лекарства", "Питание и продукты", "Физическая активность и упражнения", "Паспорт здоровья", "Справочник здоровья"];
   const emptyState = () => ({
-    version: 4,
+    version: 5,
     currentStep: 0,
     personal: { birthDate: "", age: "", sex: "", height: "", weight: "", waist: "", activity: "" },
     diagnoses: [{ name: "", code: "", status: "unclassified", entryType: "unclassified", source: null, originalName: "", foundationUri: "", linearizationUri: "", medicines: [{ name: "", dose: "", frequency: "", startDate: "", duration: "", tradeName: "", ingredient: "", genericName: "", form: "", strength: "", rxcui: "", source: null }] }],
     medical: { allergies: "", intolerances: "", restrictions: "" },
     doctorNutrition: "",
+    doctorActivity: "",
     checkedProducts: [],
     checkedExercises: []
   });
@@ -68,7 +69,7 @@
   }
 
   function normalizeImported(input) {
-    if (!input || typeof input !== "object" || ![1, 2, 3, 4].includes(input.version)) throw new Error("Формат файла не поддерживается.");
+    if (!input || typeof input !== "object" || ![1, 2, 3, 4, 5].includes(input.version)) throw new Error("Формат файла не поддерживается.");
     const result = emptyState();
     const personal = input.personal && typeof input.personal === "object" ? input.personal : {};
     result.personal = {
@@ -114,6 +115,7 @@
       restrictions: safeString(medical.restrictions, 3000)
     };
     result.doctorNutrition = safeString(input.doctorNutrition, 3000);
+    result.doctorActivity = safeString(input.doctorActivity, 3000);
     if (Array.isArray(input.checkedProducts)) result.checkedProducts = input.checkedProducts.slice(0, 100).map((item) => ({
       name: safeString(item && item.name, 200), reason: safeString(item && item.reason, 500)
     }));
@@ -154,7 +156,7 @@
     byId("back-button").style.visibility = state.currentStep === 0 ? "hidden" : "visible";
     byId("next-button").textContent = state.currentStep === steps.length - 1 ? "Готово" : "Продолжить →";
     byId("form-error").hidden = true;
-    pageContent.innerHTML = [renderBasics, renderMedical, renderProducts, renderActivity, renderSummary][state.currentStep]();
+    pageContent.innerHTML = [renderBasics, renderMedical, renderProducts, renderActivity, renderSummary, renderHandbook][state.currentStep]();
     if (state.currentStep === 1) {
       setupSearchTools();
       pageContent.querySelectorAll("[data-diagnosis-search]").forEach(setupDiagnosisSearchInput);
@@ -183,13 +185,13 @@
       <h2>Основные параметры</h2>
       <div class="form-grid">
         <div class="field"><label for="birthDate">Дата рождения <span class="hint">(или укажите возраст)</span></label><input id="birthDate" type="date" max="${new Date().toISOString().slice(0, 10)}" data-path="personal.birthDate" ${valueAttr(p.birthDate)}></div>
-        <div class="field"><label for="age">Возраст, полных лет</label><input id="age" type="number" min="1" max="120" inputmode="numeric" data-path="personal.age" ${valueAttr(p.age)}></div>
+        <div class="field"><label for="age">Возраст, полных лет</label><input id="age" type="number" min="1" max="120" inputmode="numeric" data-path="personal.age" ${valueAttr(p.age)}>${voiceFieldMarkup("age")}</div>
         <div class="field full"><span class="field-label">Биологический пол</span><div class="choice-row">
           ${[["male", "Мужской"], ["female", "Женский"]].map(([val, label]) => `<label class="choice"><input type="radio" name="sex" value="${val}" data-path="personal.sex" ${p.sex === val ? "checked" : ""}> ${label}</label>`).join("")}
         </div></div>
-        <div class="field"><label for="height">Рост, см <span class="required">*</span></label><input id="height" type="number" min="50" max="250" step="0.1" inputmode="decimal" data-path="personal.height" ${valueAttr(p.height)} required></div>
-        <div class="field"><label for="weight">Вес, кг <span class="required">*</span></label><input id="weight" type="number" min="2" max="500" step="0.1" inputmode="decimal" data-path="personal.weight" ${valueAttr(p.weight)} required></div>
-        <div class="field"><label for="waist">Окружность талии, см</label><input id="waist" type="number" min="20" max="250" step="0.1" inputmode="decimal" data-path="personal.waist" ${valueAttr(p.waist)}></div>
+        <div class="field"><label for="height">Рост, см <span class="required">*</span></label><input id="height" type="number" min="50" max="250" step="0.1" inputmode="decimal" data-path="personal.height" ${valueAttr(p.height)} required>${voiceFieldMarkup("height")}</div>
+        <div class="field"><label for="weight">Вес, кг <span class="required">*</span></label><input id="weight" type="number" min="2" max="500" step="0.1" inputmode="decimal" data-path="personal.weight" ${valueAttr(p.weight)} required>${voiceFieldMarkup("weight")}</div>
+        <div class="field"><label for="waist">Окружность талии, см</label><input id="waist" type="number" min="20" max="250" step="0.1" inputmode="decimal" data-path="personal.waist" ${valueAttr(p.waist)}>${voiceFieldMarkup("waist")}</div>
         <div class="field"><label for="activity">Физическая активность</label><select id="activity" data-path="personal.activity"><option value="">Не указывать</option><option value="low" ${p.activity === "low" ? "selected" : ""}>Низкая</option><option value="moderate" ${p.activity === "moderate" ? "selected" : ""}>Умеренная</option><option value="high" ${p.activity === "high" ? "selected" : ""}>Высокая</option></select></div>
       </div>
       <h2>Ежедневные привычки для здоровья</h2>
@@ -197,7 +199,7 @@
         <article class="info-card"><h3>Ходьба</h3><p>5–6 тысяч шагов в день — ориентир, а не универсальная норма.</p></article>
         <article class="info-card"><h3>Жидкость</h3><p>1,5–2 литра в день — общий ориентир; потребность зависит от здоровья, активности, климата и других факторов.</p></article>
       </div>
-      <p class="hint">Индивидуальные рекомендации обсудите с медицинским специалистом, особенно при хронических заболеваниях или ограничениях по жидкости.</p>
+      <p class="hint">Индивидуальные рекомендации обсудите со специалистом, особенно при хронических заболеваниях или ограничениях по жидкости.</p>
       <h2>Продолжить с сохранённым профилем</h2>
       <div class="field"><label for="import-file">Загрузить ранее сохранённый HTML-файл</label><input id="import-file" type="file" accept=".html,.htm,text/html"><small>Файл будет обработан локально. Его HTML-код не исполняется.</small></div>`;
   }
@@ -207,7 +209,7 @@
     const source = diagnosis.source || {};
     return `<div class="source-meta" id="diagnosis-source-${diagnosisIndex}"><strong>МКБ-11:</strong> ${esc(diagnosis.code || "код не указан")}<br>
       ${diagnosis.originalName ? `<strong>Название записи:</strong> ${esc(diagnosis.originalName)}<br>` : ""}
-      ${diagnosis.entryType ? `<strong>Тип справочной записи:</strong> ${esc(({ symptom: "симптом или жалоба", complaint: "жалоба", disease: "запись заболевания", diagnosis: "запись диагноза", unclassified: "не уточнён" })[diagnosis.entryType] || "не уточнён")}<br>` : ""}
+      ${diagnosis.entryType ? `<strong>Тип справочной записи:</strong> ${esc(({ symptom: "симптом или жалоба", complaint: "жалоба", disease: "запись заболевания", diagnosis: "запись диагноза", unclassified: "справочник не сообщил тип записи" })[diagnosis.entryType] || "справочник не сообщил тип записи")}<br>` : ""}
       <strong>Справочник:</strong> ${source.url ? `<a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.name || "МКБ-11 — ВОЗ")}</a>` : "МКБ-11 — ВОЗ"}${source.checkedAt ? `<br><small>Проверено: ${esc(source.checkedAt)}${source.version ? `; версия: ${esc(source.version)}` : ""}</small>` : ""}</div>`;
   }
 
@@ -246,15 +248,6 @@
     return (template.content.textContent || "").replace(/\s+/g, " ").trim();
   }
 
-  function classifyIcdEntry(query, title) {
-    const symptomWords = ["головокруж", "боль", "болезнен", "кашель", "тошнот", "рвот", "слабост", "жалоб", "повышенн"];
-    const diseaseWords = ["астма", "болезнь", "расстройство", "синдром", "диабет", "гипертенз", "артрит"];
-    const normalized = `${query} ${title}`.toLocaleLowerCase("ru");
-    if (symptomWords.some((word) => normalized.includes(word))) return "symptom";
-    if (diseaseWords.some((word) => normalized.includes(word))) return "disease";
-    return "unclassified";
-  }
-
   async function searchIcd(query, diagnosisIndex) {
     const resultsContainer = byId(`icd-results-${diagnosisIndex}`);
     if (!resultsContainer) return;
@@ -274,7 +267,7 @@
           code: String(entity.theCode || entity.code || "").trim(),
           foundationUri: String(entity.id || entity.foundationUri || ""),
           linearizationUri: String(entity.id || entity.linearizationUri || ""),
-          entryType: classifyIcdEntry(query, title)
+          entryType: "unclassified"
         };
       }).filter((item) => item.name);
       if (!items.length) {
@@ -282,12 +275,11 @@
         return;
       }
       icdSearchCache.set(String(diagnosisIndex), items);
-      const typeLabels = { symptom: "симптом или жалоба", complaint: "жалоба", disease: "запись заболевания", diagnosis: "запись диагноза", unclassified: "тип справочной записи не уточнён" };
       resultsContainer.innerHTML = items.map((item, index) =>
         `<button class="search-option" type="button" data-icd-result="${diagnosisIndex}.${index}">
           <strong>${esc(item.name)}</strong>
           ${item.code ? `<span>Код МКБ-11: ${esc(item.code)}</span>` : ""}
-          <span>Тип: ${esc(typeLabels[item.entryType])}</span>
+          <span>Тип: справочник не сообщает тип записи; выберите статус самостоятельно</span>
           <small>МКБ-11 — ВОЗ; источник для проверки записи</small>
         </button>`).join("");
     } catch (error) {
@@ -369,24 +361,25 @@
   }
 
   function renderMedical() {
-    return `<p class="eyebrow">ВАША ИНФОРМАЦИЯ</p><h1>Сведения о здоровье</h1>
-      <p class="intro">Заполняйте только то, чем хотите поделиться с собой. Диагнозы указывайте только если они установлены врачом.</p>
+    return `<p class="eyebrow">ВАША ИНФОРМАЦИЯ</p><h1>Диагнозы и лекарства</h1>
+      <p class="intro">Указывайте подтверждённые врачом диагнозы отдельно от жалоб и симптомов. Все записи можно исправить вручную.</p>
       <section class="voice-panel" aria-labelledby="voice-heading">
         <div class="voice-panel-head">
           <div><h2 id="voice-heading">Голосовой ввод</h2><p class="hint">Подойдёт для заполнения по фразе целиком. Результат сначала появится для проверки.</p></div>
           <button class="button button-secondary" id="voice-start" type="button">🎙 Начать запись</button>
         </div>
-        <p class="voice-privacy">Запись начинается только после нажатия «Начать запись» и разрешения микрофона. Браузер или его сервис распознавания может обработать речь вне сайта; КЗ не получает данные о здоровье на свой сервер.</p>
+        <p class="voice-privacy">КЗ не получает аудио или данные о здоровье на свой сервер. Перед записью нужно отдельно разрешить браузеру распознавать речь: поставщик браузера может обрабатывать аудио вне сайта.</p>
+        <label class="voice-consent"><input id="voice-consent" type="checkbox"> Я разрешаю браузеру выполнить распознавание речи и понимаю, что аудио может обрабатываться его поставщиком вне сайта.</label>
         <label class="field" for="voice-review">Распознанная фраза для проверки</label>
         <textarea id="voice-review" maxlength="3000" placeholder="Произнесите или вставьте текст для предварительного разбора"></textarea>
         <div class="voice-actions"><button class="button button-secondary" id="voice-preview" type="button">Показать для проверки</button><button class="button button-primary" id="voice-confirm" type="button" disabled>Подтвердить и сохранить</button></div>
         <div id="voice-preview-result" class="voice-preview-result" aria-live="polite"></div>
       </section>
       <div class="callout warning">Поиск справочника помогает найти формулировку записи. Он не устанавливает диагноз и не подтверждает состояние пользователя.</div>
-      <div class="section-heading"><div><h2>Диагнозы, установленные врачами</h2><p class="hint">Не указывайте здесь симптомы как диагноз.</p></div></div>
+      <div class="section-heading"><div><h2>Диагнозы и жалобы</h2><p class="hint">Для каждой записи отдельно укажите, установлен ли диагноз врачом или это жалоба/симптом.</p></div></div>
       <div class="record-list" id="diagnosis-list">${state.diagnoses.map((diagnosis, diagnosisIndex) => `<article class="diagnosis-editor">
         <div class="record-editor-head"><strong class="diagnosis-label">ДИАГНОЗ № ${diagnosisIndex + 1}</strong>${state.diagnoses.length > 1 ? `<button class="button button-remove" type="button" data-remove-diagnosis="${diagnosisIndex}" aria-label="Удалить диагноз ${diagnosisIndex + 1}">Удалить диагноз</button>` : ""}</div>
-        <div class="field"><label for="diagnosis-${diagnosisIndex}">Поиск диагноза или ввод жалобы</label><input id="diagnosis-${diagnosisIndex}" type="search" maxlength="1000" autocomplete="off" data-diagnosis="${diagnosisIndex}" data-diagnosis-search="${diagnosisIndex}" ${valueAttr(diagnosis.name)} aria-describedby="diagnosis-help-${diagnosisIndex}"><small id="diagnosis-help-${diagnosisIndex}">По мере ввода будут предложены записи МКБ-11. Варианты можно пропустить и оставить описание вручную.</small></div>
+        <div class="field"><label for="diagnosis-${diagnosisIndex}">Поиск диагноза или ввод жалобы</label><input id="diagnosis-${diagnosisIndex}" type="search" maxlength="1000" autocomplete="off" data-diagnosis="${diagnosisIndex}" data-diagnosis-search="${diagnosisIndex}" ${valueAttr(diagnosis.name)} aria-describedby="diagnosis-help-${diagnosisIndex}">${voiceFieldMarkup(`diagnosis-${diagnosisIndex}`)}<small id="diagnosis-help-${diagnosisIndex}">По мере ввода будут предложены записи МКБ-11. Варианты можно пропустить и оставить описание вручную.</small></div>
         <div class="search-results icd-results" id="icd-results-${diagnosisIndex}" aria-live="polite"></div>
         ${diagnosisSourceMarkup(diagnosis, diagnosisIndex)}
         <div class="field"><label for="diagnosis-status-${diagnosisIndex}">Статус записи</label><select id="diagnosis-status-${diagnosisIndex}" data-diagnosis-status="${diagnosisIndex}">
@@ -399,7 +392,7 @@
           `<div class="record-editor medicine-editor">
             <div class="record-editor-head"><strong>Препарат ${medicineIndex + 1}</strong><button class="button button-remove" type="button" data-remove-medicine="${diagnosisIndex}.${medicineIndex}" aria-label="Удалить препарат ${medicineIndex + 1} у диагноза ${diagnosisIndex + 1}">Удалить лекарство</button></div>
             <div class="form-grid">
-              <div class="field full"><label for="medicine-${diagnosisIndex}-${medicineIndex}-name">${medicineIndex === 0 ? "Лекарство, назначенное врачом!" : "Поиск препарата"}</label><input id="medicine-${diagnosisIndex}-${medicineIndex}-name" type="search" maxlength="200" autocomplete="off" data-medicine="${diagnosisIndex}.${medicineIndex}.name" data-medicine-search="${diagnosisIndex}.${medicineIndex}" ${valueAttr(medicine.name)}><div class="search-results" id="medicine-results-${diagnosisIndex}-${medicineIndex}" aria-live="polite"></div><small>Поиск по торговому названию или МНН через RxTerms/RxNav. Ручной ввод сохраняется, если совпадение не найдено.</small></div>
+              <div class="field full"><label for="medicine-${diagnosisIndex}-${medicineIndex}-name">${medicineIndex === 0 ? "Лекарство, назначенное врачом!" : "Поиск препарата"}</label><input id="medicine-${diagnosisIndex}-${medicineIndex}-name" type="search" maxlength="200" autocomplete="off" data-medicine="${diagnosisIndex}.${medicineIndex}.name" data-medicine-search="${diagnosisIndex}.${medicineIndex}" ${valueAttr(medicine.name)}>${voiceFieldMarkup(`medicine-${diagnosisIndex}-${medicineIndex}-name`)}<div class="search-results" id="medicine-results-${diagnosisIndex}-${medicineIndex}" aria-live="polite"></div><small>Поиск по торговому названию или МНН через RxTerms/RxNav. Ручной ввод сохраняется, если совпадение не найдено.</small></div>
               ${medicineSourceMarkup(medicine, diagnosisIndex, medicineIndex)}
               ${medicineField(diagnosisIndex, medicineIndex, "dose", "Дозировка", medicine.dose)}
               ${medicineField(diagnosisIndex, medicineIndex, "frequency", "Кратность приёма", medicine.frequency)}
@@ -420,10 +413,15 @@
   }
 
   function medicineField(diagnosisIndex, medicineIndex, key, label, value) {
-    return `<div class="field"><label for="medicine-${diagnosisIndex}-${medicineIndex}-${key}">${label}</label><input id="medicine-${diagnosisIndex}-${medicineIndex}-${key}" type="text" maxlength="${key === "reason" ? 500 : 200}" data-medicine="${diagnosisIndex}.${medicineIndex}.${key}" ${valueAttr(value)}></div>`;
+    const id = `medicine-${diagnosisIndex}-${medicineIndex}-${key}`;
+    return `<div class="field"><label for="${id}">${label}</label><input id="${id}" type="text" maxlength="200" data-medicine="${diagnosisIndex}.${medicineIndex}.${key}" ${valueAttr(value)}>${voiceFieldMarkup(id)}</div>`;
   }
   function textareaField(path, label, value, full) {
-    return `<div class="field${full ? " full" : ""}"><label for="${path.replace(".", "-")}">${label}</label><textarea id="${path.replace(".", "-")}" maxlength="3000" data-path="${path}">${esc(value)}</textarea></div>`;
+    const id = path.replace(".", "-");
+    return `<div class="field${full ? " full" : ""}"><label for="${id}">${label}</label><textarea id="${id}" maxlength="3000" data-path="${path}">${esc(value)}</textarea>${voiceFieldMarkup(id)}</div>`;
+  }
+  function voiceFieldMarkup(id) {
+    return `<div class="dictation-controls"><button class="button button-quiet" type="button" data-dictate-target="${esc(id)}">🎙 Ввести голосом</button><div class="dictation-review" id="dictation-review-${esc(id)}" aria-live="polite"></div></div>`;
   }
 
   function productCards() {
@@ -432,10 +430,11 @@
       <p><strong>Причина употребления:</strong> ${esc(item.reason || "Не указана")}</p><div class="check-result">Демонстрация: проверка не выполнялась. Запись сохранена только в вашем профиле.</div></article>`).join("");
   }
   function nutritionRecommendationsMarkup() {
-    return `${referencesCompactMarkup()}
-      <div class="recommendation-card"><p class="eyebrow">БУДУЩИЕ РЕКОМЕНДАЦИИ</p><h3>Персональная программа пока не формируется</h3><p>В будущей версии карточка продукта может включать название, количество или условия употребления, пользу, ограничения, противопоказания, ссылки и уровень доказательности.</p></div>
-      <div class="callout warning">Если будущая рекомендация разойдётся с советом лечащего врача, система должна показать основания и источники, а не объявлять врача неправым.</div>
-      <h2>Проверить привычные продукты</h2><p class="hint">Добавьте продукты, которые вы употребляете, и укажите причину. Кнопка «Проверить» сейчас только показывает, что проверка в прототипе не выполняется.</p>
+    return `<section class="information-level orders-level"><p class="eyebrow">УРОВЕНЬ 1 · НАЗНАЧЕНИЯ ВРАЧА</p><h2>Назначения сохранены в профиле</h2><p>КЗ не изменяет и не отменяет этот текст.</p></section>
+      <section class="information-level personal-level"><p class="eyebrow">УРОВЕНЬ 2 · ПЕРСОНАЛЬНЫЕ РЕКОМЕНДАЦИИ КЗ</p><h2>В прототипе не формируются</h2><p>Приложение пока не сопоставляет питание с вашим профилем. Ниже можно сохранить привычные продукты, но их проверка не выполняется и выводов о безопасности нет.</p>
+      <div class="callout warning">Если будущая рекомендация разойдётся с назначением врача, КЗ должен показать основания и источники; в этой версии автоматического сравнения нет.</div></section>
+      <section class="information-level reference-level"><p class="eyebrow">УРОВЕНЬ 3 · ОБЩИЙ СПРАВОЧНИК</p><p>Нейтральные общие материалы доступны отдельно и не учитывают персональный профиль.</p><button class="button button-secondary" type="button" data-go-step="5">Открыть справочник здоровья</button></section>
+      <h2>Проверить привычные продукты</h2><p class="hint">Сохраните название продукта и при необходимости причину употребления. Проверка не выполняется.</p>
       <div class="form-grid">
         <div class="field"><label for="new-product">Название продукта</label><input id="new-product" type="text" maxlength="200" placeholder="Например, название продукта"></div>
         <div class="field"><label for="new-product-reason">Причина употребления</label><input id="new-product-reason" type="text" maxlength="500" placeholder="Например, совет врача"></div>
@@ -446,12 +445,13 @@
       <h2>Справочники и источники</h2>${referencesMarkup()}`;
   }
   function renderProducts() {
-    return `<p class="eyebrow">ПИТАНИЕ</p><h1>Рекомендуемые продукты</h1>
-      <p class="intro">Этот раздел подготовлен для будущих персональных рекомендаций. Сейчас сервис не подбирает продукты и не выполняет проверку.</p>
-      <section class="doctor-nutrition">
-        <div class="field"><label for="doctor-nutrition">Диета и продукты, назначенные врачом</label><textarea id="doctor-nutrition" maxlength="3000" data-path="doctorNutrition" placeholder="Например: назначена диета № 10; или напишите «Нет»">${esc(state.doctorNutrition)}</textarea><small>Заполните поле или напишите «Нет». До этого рекомендации КЗ ниже не отображаются.</small></div>
+    return `<p class="eyebrow">ПИТАНИЕ</p><h1>Питание и продукты</h1>
+      <section class="doctor-nutrition orders-level">
+        <p class="eyebrow">УРОВЕНЬ 1 · НАЗНАЧЕНИЯ ВРАЧА</p>
+        <div class="field"><label for="doctor-nutrition">Диета и продукты, рекомендованные врачом</label><textarea id="doctor-nutrition" maxlength="3000" data-path="doctorNutrition" placeholder="Укажите назначения или напишите «Нет»">${esc(state.doctorNutrition)}</textarea>${voiceFieldMarkup("doctor-nutrition")}<small>Укажите назначения либо напишите «Нет», чтобы перейти к следующим разделам.</small></div>
+        <button class="button button-secondary" type="button" data-go-step="5">Открыть справочник здоровья</button>
       </section>
-      <div id="nutrition-recommendations">${state.doctorNutrition.trim() ? nutritionRecommendationsMarkup() : `<div class="muted-empty">Рекомендации КЗ не отображаются до заполнения назначений врача по питанию.</div>`}</div>`;
+      <div id="nutrition-recommendations">${state.doctorNutrition.trim() ? nutritionRecommendationsMarkup() : `<div class="muted-empty">Сначала заполните поле назначений врача или укажите «Нет». До этого разделы рекомендаций и проверки не отображаются.</div>`}</div>`;
   }
   function referencesMarkup() {
     return `<ul class="ref-links">
@@ -477,22 +477,211 @@
     </aside>`;
   }
 
+  function handbookSources(sources) {
+    return `<p class="handbook-sources"><strong>Источники:</strong> ${sources.map(([label, url]) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`).join(" · ")}</p>`;
+  }
+
+  function handbookCard(title, points, sources) {
+    return `<article class="handbook-card"><h3>${title}</h3><dl>${points.map(([label, text]) => `<div><dt>${label}</dt><dd>${text}</dd></div>`).join("")}</dl>${handbookSources(sources)}</article>`;
+  }
+
+  function renderHandbook() {
+    const sources = {
+      whoDiet: ["ВОЗ: здоровое питание", "https://www.who.int/news-room/fact-sheets/detail/healthy-diet"],
+      whoActivity: ["ВОЗ: физическая активность", "https://www.who.int/news-room/fact-sheets/detail/physical-activity"],
+      nhsWater: ["NHS: вода, напитки и гидратация", "https://www.nhs.uk/live-well/eat-well/food-guidelines-and-food-labels/water-drinks-nutrition/"],
+      nhlbiHeart: ["NHLBI: жизнь с сердечной недостаточностью", "https://www.nhlbi.nih.gov/health/heart-failure/living-with"],
+      efsaCaffeine: ["EFSA: кофеин", "https://www.efsa.europa.eu/en/topics/topic/caffeine"],
+      nhsVegan: ["NHS: веганское питание", "https://www.nhs.uk/live-well/eat-well/how-to-eat-a-balanced-diet/the-vegan-diet/"],
+      nhsVegetarian: ["NHS: вегетарианское питание", "https://www.nhs.uk/live-well/eat-well/how-to-eat-a-balanced-diet/the-vegetarian-diet/"],
+      nhlbiDash: ["NHLBI: план питания DASH", "https://www.nhlbi.nih.gov/health/dash-eating-plan"],
+      epaMold: ["EPA: влажность и плесень в помещении", "https://www.epa.gov/mold/mold-course-chapter-2"],
+      cdcMold: ["CDC: плесень и здоровье", "https://www.cdc.gov/mold-health/about/index.html"],
+      nhlbiSleep: ["NHLBI: сон", "https://www.nhlbi.nih.gov/health/sleep"],
+      pubmedMediterranean: ["PubMed: исследования средиземноморского питания", "https://pubmed.ncbi.nlm.nih.gov/?term=mediterranean+diet+systematic+review"],
+      pubmedKeto: ["PubMed: исследования кетогенного питания", "https://pubmed.ncbi.nlm.nih.gov/?term=ketogenic+diet+systematic+review"],
+      pubmedLowCarb: ["PubMed: исследования низкоуглеводного питания", "https://pubmed.ncbi.nlm.nih.gov/?term=low+carbohydrate+diet+systematic+review"],
+      pubmedFasting: ["PubMed: исследования интервального голодания", "https://pubmed.ncbi.nlm.nih.gov/?term=intermittent+fasting+systematic+review"],
+      cdcPool: ["CDC: плавание и здоровье", "https://www.cdc.gov/healthy-swimming/about/index.html"],
+      cdcPoolChemicals: ["CDC: раздражение от химикатов в бассейне", "https://www.cdc.gov/healthy-swimming/prevention/preventing-eye-irritation-from-pool-chemicals.html"],
+      cdcAsthma: ["CDC: об астме", "https://www.cdc.gov/asthma/about/index.html"],
+      kidneyHydration: ["National Kidney Foundation: вода и здоровье почек", "https://www.kidney.org/kidney-topics/hydrate"],
+      mayoCaffeineBp: ["Mayo Clinic: кофеин и артериальное давление", "https://www.mayoclinic.org/diseases-conditions/high-blood-pressure/expert-answers/blood-pressure/faq-20058543"]
+    };
+    const sourcesFor = (...keys) => keys.map((key) => sources[key]);
+    const diets = [
+      {
+        title: "Средиземноморский рацион",
+        points: [
+          ["Основная идея и принципы", "Образец рациона, а не строгий единый набор правил; акцент на разнообразной растительной пище."],
+          ["Преобладают", "Овощи, фрукты, бобовые, цельные злаки, орехи и ненасыщенные растительные масла; часто включают рыбу."],
+          ["Ограничивается", "Обычно уменьшают долю сильно переработанных продуктов, избытка соли, сладостей и некоторых мясных продуктов."],
+          ["Для каких целей изучался", "В том числе в контексте сердечно-сосудистого здоровья и качества рациона."],
+          ["Что известно и возможные преимущества", "Исследования оценивают целые модели питания; результаты не обещают одинакового эффекта каждому человеку."],
+          ["Недостатки и риски", "Название не гарантирует сбалансированность конкретного меню; учитывать нужно аллергию, доступность и назначения."],
+          ["Кому может не подходить", "Единого запрета по названию нет; индивидуальные ограничения и лечебные назначения требуют отдельного учёта."]
+        ],
+        refs: sourcesFor("whoDiet", "pubmedMediterranean")
+      },
+      {
+        title: "DASH",
+        points: [
+          ["Основная идея и принципы", "План питания NHLBI с общими целями по группам продуктов и натрию; это не индивидуальное назначение."],
+          ["Преобладают", "Овощи, фрукты, цельные злаки, бобовые, орехи, рыба и другие источники белка; детали — в первоисточнике."],
+          ["Ограничивается", "План предлагает ограничивать продукты с избытком насыщенных жиров, сладкие напитки и натрий."],
+          ["Для каких целей изучалась", "План разрабатывался для изучения влияния рациона на артериальное давление и сердечно-сосудистое здоровье."],
+          ["Что известно и возможные преимущества", "NHLBI описывает рацион как гибкий сбалансированный план; пищевые цели и порции зависят от потребностей."],
+          ["Недостатки и риски", "Изменение потребления натрия, калия и других компонентов может быть неподходящим при некоторых заболеваниях."],
+          ["Кому может не подходить", "Людям с ограничениями по минералам/жидкости или лечебным рационом следует согласовать изменения с врачом."]
+        ],
+        refs: sourcesFor("nhlbiDash", "whoDiet")
+      },
+      {
+        title: "Кетогенный рацион",
+        points: [
+          ["Основная идея и принципы", "Очень сильно ограничивает углеводы и меняет долю жиров и белков; точные схемы различаются."],
+          ["Преобладают", "Состав зависит от выбранной схемы; сама метка «кето» не подтверждает качество или полноту рациона."],
+          ["Ограничивается", "Большинство зерновых, многих фруктов и бобовых может быть резко меньше, но конкретные схемы неодинаковы."],
+          ["Для каких целей изучался", "Очень низкоуглеводные режимы используются в некоторых клинических контекстах; это не означает, что они нужны всем."],
+          ["Что известно и возможные преимущества", "Опубликованные исследования относятся к разным группам и целям; универсального вывода для каждого человека нет."],
+          ["Недостатки и риски", "Ограничительный режим может затруднять разнообразие питания; возможные эффекты и риски зависят от человека и схемы."],
+          ["Кому может не подходить", "При хроническом заболевании, беременности, приёме препаратов или лечебном рационе не начинать без консультации специалиста."]
+        ],
+        refs: sourcesFor("whoDiet", "pubmedKeto")
+      },
+      {
+        title: "Низкоуглеводный рацион",
+        points: [
+          ["Основная идея и принципы", "Снижает долю углеводов; определения и степень ограничения в исследованиях различаются."],
+          ["Преобладают", "Зависят от схемы: источники белка, жиров и углеводов могут быть разными."],
+          ["Ограничивается", "Количество некоторых зерновых, фруктов, бобовых и других углеводных продуктов уменьшается по выбранной схеме."],
+          ["Для каких целей изучался", "Низко- и очень низкоуглеводные рационы исследуются в отдельных клинических ситуациях."],
+          ["Что известно и возможные преимущества", "ВОЗ отмечает применение таких режимов для некоторых состояний, но для большинства подчёркивает роль разнообразных нерафинированных углеводов."],
+          ["Недостатки и риски", "Польза зависит от качества заменяющих продуктов и общего рациона; одна лишь цифра углеводов не описывает его качество."],
+          ["Кому может не подходить", "При заболеваниях и приёме лекарств изменения рациона следует обсуждать с лечащим специалистом."]
+        ],
+        refs: sourcesFor("whoDiet", "pubmedLowCarb")
+      },
+      {
+        title: "Вегетарианское питание",
+        points: [
+          ["Основная идея и принципы", "Исключает мясо и рыбу; некоторые варианты включают яйца и молочные продукты."],
+          ["Преобладают", "Растительные продукты; состав зависит от того, включены ли яйца и молочные продукты."],
+          ["Ограничивается", "Мясо и рыба; остальные ограничения зависят от разновидности питания."],
+          ["Для каких целей изучалось", "Разные вегетарианские рационы изучались в исследованиях питания; цель не определяется названием."],
+          ["Что известно и возможные преимущества", "NHS указывает, что сбалансированный рацион может строиться с опорой на разнообразную пищу."],
+          ["Недостатки и риски", "Не всякий рацион автоматически полноценен; состав и источники белка и микроэлементов имеют значение."],
+          ["Кому может не подходить", "При специальных потребностях, беременности, хронических состояниях или для детей рацион планируют с квалифицированным специалистом."]
+        ],
+        refs: sourcesFor("nhsVegetarian", "whoDiet")
+      },
+      {
+        title: "Веганское питание",
+        points: [
+          ["Основная идея и принципы", "Исключает продукты животного происхождения, включая молочные продукты и яйца."],
+          ["Преобладают", "Овощи, фрукты, зерновые, бобовые, орехи и продукты растительного происхождения."],
+          ["Ограничивается", "Все продукты животного происхождения."],
+          ["Для каких целей изучалось", "Изучаются разные растительные модели питания; одна цель или результат не присущи всем вариантам."],
+          ["Что известно и возможные преимущества", "NHS отмечает, что разнообразный рацион с обогащёнными продуктами может обеспечить необходимые нутриенты при грамотном планировании."],
+          ["Недостатки и риски", "NHS отдельно указывает на нутриенты, которые требуют внимания, включая B12, витамин D, йод, селен и кальций."],
+          ["Кому может не подходить", "Детям, беременным и кормящим, а также людям с особыми потребностями требуется индивидуальное планирование."]
+        ],
+        refs: sourcesFor("nhsVegan")
+      },
+      {
+        title: "Интервальное голодание",
+        points: [
+          ["Основная идея и принципы", "Меняет время приёмов пищи и периоды без еды; существует несколько отличающихся схем."],
+          ["Преобладают", "Сама схема задаёт время, а не перечень продуктов; качество рациона остаётся отдельным вопросом."],
+          ["Ограничивается", "Приём пищи в определённые часы или дни — в зависимости от схемы."],
+          ["Для каких целей изучалось", "Исследуются разные исходы здоровья и питания; выводы нельзя переносить на каждого человека."],
+          ["Что известно и возможные преимущества", "Данные и долгосрочная применимость зависят от изученной группы и схемы; универсальный эффект здесь не заявляется."],
+          ["Недостатки и риски", "Голодание может влиять на распорядок еды и требует внимания к лекарствам и индивидуальным состояниям."],
+          ["Кому может не подходить", "Перед голоданием при хроническом заболевании, беременности или приёме препаратов следует обратиться к специалисту."]
+        ],
+        refs: sourcesFor("pubmedFasting", "whoDiet")
+      },
+      {
+        title: "Другие сбалансированные модели питания",
+        points: [
+          ["Основная идея и принципы", "ВОЗ описывает общие принципы адекватности, баланса, умеренности, разнообразия и безопасности пищи."],
+          ["Преобладают", "Разнообразные минимально обработанные продукты; конкретный набор учитывает культуру и доступность."],
+          ["Ограничивается", "ВОЗ рекомендует ограничивать избыток соли, свободных сахаров и нездоровых жиров."],
+          ["Для каких целей изучалась", "Общие модели питания исследуются для здоровья на протяжении жизни и профилактики неинфекционных заболеваний."],
+          ["Что известно и возможные преимущества", "Это общие принципы, а не персональный лечебный план; точный состав рациона меняется с индивидуальными потребностями."],
+          ["Недостатки и риски", "Даже общие рекомендации требуют адаптации к состоянию здоровья и назначениям врача."],
+          ["Кому может не подходить", "Не является заменой индивидуального рациона, назначенного специалистом."]
+        ],
+        refs: sourcesFor("whoDiet")
+      }
+    ];
+    const items = [
+      {
+        title: "Кофе и другие напитки",
+        text: "Кофеин стимулирует нервную систему и может повышать бодрость; чувствительность различается. Он может влиять на сон и кратковременно менять артериальное давление у некоторых людей. Источники не означают, что всем подходит одно число чашек или обязательное время «только до обеда». Учитывайте собственную реакцию и ограничения, полученные от врача.",
+        refs: sourcesFor("efsaCaffeine", "nhsWater", "nhlbiSleep", "mayoCaffeineBp")
+      },
+      {
+        title: "Ходьба и повседневная активность",
+        text: "Ходьба — один из способов двигаться; ВОЗ отмечает, что любая физическая активность лучше её отсутствия и все виды движения учитываются. Ориентир 5–6 тысяч шагов — не установленная ВОЗ обязательная норма. Увеличивать нагрузку следует постепенно; пожилым людям и людям с хроническими состояниями нужна адаптация к возможностям и рекомендациям лечащего специалиста.",
+        refs: sourcesFor("whoActivity")
+      },
+      {
+        title: "Вода и питьевой режим",
+        text: "NHS приводит 6–8 стаканов жидкости как общий ориентир, но потребность меняется при жаре, нагрузке, болезни, беременности и других обстоятельствах. Это не назначение КЗ. При некоторых состояниях сердца врач может рекомендовать ограничить жидкость; при заболеваниях почек режим зависит от конкретного человека и лечения. Следуйте персональному назначению врача, если оно есть.",
+        refs: sourcesFor("nhsWater", "nhlbiHeart", "kidneyHydration")
+      },
+      {
+        title: "Плавание",
+        text: "Плавание и упражнения в воде — один из возможных видов физической активности. CDC отмечает возможные преимущества водных упражнений, а также риск раздражения глаз и дыхательных путей от химикатов бассейна. При астме реакция на физическую нагрузку и условия бассейна индивидуальна; если появляются симптомы, прекратите нагрузку и следуйте своему плану действий при астме/обсудите условия с врачом.",
+        refs: sourcesFor("cdcPool", "cdcPoolChemicals", "cdcAsthma", "whoActivity")
+      },
+      {
+        title: "Микроклимат дома",
+        text: "Регулярно проветривайте помещение с учётом погоды и местных условий, устраняйте протечки и источники сырости, следите за появлением плесени. Увлажнитель не нужен автоматически каждому: избыточная влажность помогает росту плесени, а сырость может усиливать воздействие аллергенов. Универсальная целевая температура или влажность здесь не назначается.",
+        refs: sourcesFor("epaMold", "cdcMold")
+      },
+      {
+        title: "Сон и режим дня",
+        text: "Сон важен для работы разных систем организма; недостаточный или некачественный сон связан с неблагоприятными последствиями для здоровья и концентрации. Регулярность сна и световой режим могут поддерживать внутренние циклы. При стойких нарушениях сна обратитесь за профессиональной оценкой; справочник не диагностирует их.",
+        refs: sourcesFor("nhlbiSleep", "nhlbiHeart")
+      }
+    ];
+    const section = (item) => `<article class="handbook-card"><h3>${item.title}</h3><p>${item.text}</p>${handbookSources(item.refs)}</article>`;
+    return `<p class="eyebrow">ОБЩАЯ ИНФОРМАЦИЯ</p><h1>Справочник здоровья</h1>
+      <p class="intro">Материалы ниже общие: они не читают профиль и не являются персональными рекомендациями, назначением или диагностикой. Для каждого раздела приведены ссылки на первоисточники; актуальность материалов и доступность страниц проверяйте по указанным ссылкам.</p>
+      <div class="callout warning">Если сведения справочника расходятся с назначением врача или официальной инструкцией, не меняйте лечение самостоятельно — уточните расхождение у специалиста.</div>
+      <h2>Повседневные темы</h2><div class="handbook-grid">${items.map(section).join("")}</div>
+      <h2>Общепризнанные системы питания</h2>
+      <p class="hint">Описания ниже дают краткое представление о подходах. Уровень доказательности зависит от конкретного утверждения и исхода; в этой версии единый рейтинг доказательности не присваивается.</p>
+      <div class="handbook-grid">${diets.map((diet) => handbookCard(diet.title, diet.points, diet.refs)).join("")}</div>
+      <p class="hint">Источники: ВОЗ, NHS, EFSA, NHLBI, EPA, CDC, PubMed и American Lung Association. Доступность внешних сайтов и полнота их материалов могут меняться.</p>`;
+  }
+
   function exerciseCards() {
     if (!state.checkedExercises.length) return `<div class="muted-empty">Упражнения не добавлены. Проверка в этой демонстрационной версии не проводится.</div>`;
     return state.checkedExercises.map((item, index) => `<article class="record-card"><div class="record-editor-head"><h3>${esc(item.name || "Упражнение без названия")}</h3><button class="button button-remove" type="button" data-remove-exercise="${index}">Удалить</button></div><div class="check-result">Демонстрация: проверка не выполнялась. Запись сохранена только в вашем профиле.</div></article>`).join("");
   }
-  function renderActivity() {
-    return `<p class="eyebrow">ДВИЖЕНИЕ</p><h1>Физическая активность и упражнения</h1>
-      <p class="intro">Раздел для будущих персональных рекомендаций по активности и упражнениям с учётом ограничений. Сейчас рекомендации и проверка не выполняются.</p>
-      ${referencesCompactMarkup()}
-      <div class="recommendation-card"><p class="eyebrow">БУДУЩИЕ РЕКОМЕНДАЦИИ</p><h3>Персональная программа пока не формируется</h3><p>Будущий раздел сможет содержать виды активности, упражнения и ЛФК, инструкции, интенсивность и продолжительность, противопоказания, безопасные альтернативы и источники.</p></div>
-      <h2>Проверить упражнение</h2><p class="hint">Добавьте названия упражнений, чтобы сохранить список. Проверка сейчас не оценивает безопасность упражнений.</p>
+  function activityRecommendationsMarkup() {
+    if (!state.doctorActivity.trim()) return `<div class="muted-empty">Сначала укажите назначения врача либо напишите «Нет». После этого появятся поля для списка упражнений и общий справочник.</div>`;
+    return `<section class="information-level orders-level"><p class="eyebrow">УРОВЕНЬ 1 · НАЗНАЧЕНИЯ ВРАЧА</p><h2>Назначения сохранены в профиле</h2><p>КЗ не изменяет и не отменяет этот текст.</p></section>
+      <section class="information-level personal-level"><p class="eyebrow">УРОВЕНЬ 2 · ПЕРСОНАЛЬНЫЕ РЕКОМЕНДАЦИИ КЗ</p><h2>В прототипе не формируются</h2><p>Приложение пока не оценивает упражнения с учётом профиля, диагнозов, лекарств и ограничений.</p>
+      <div class="callout warning">Не считайте сохранённое упражнение проверенным или безопасным. Если есть сомнения или назначения врача — обсудите нагрузку со специалистом.</div></section>
+      <section class="information-level reference-level"><p class="eyebrow">УРОВЕНЬ 3 · ОБЩИЙ СПРАВОЧНИК</p><p>Общие материалы об активности не учитывают персональный профиль.</p><button class="button button-secondary" type="button" data-go-step="5">Открыть справочник здоровья</button></section>
+      <h2>Проверить упражнение</h2><p class="hint">Сохраните название упражнения. Функция проверки пока недоступна.</p>
       <div class="field"><label for="new-exercise">Название упражнения</label><input id="new-exercise" type="text" maxlength="200" placeholder="Например, название упражнения"></div>
       <button class="button button-add" id="add-exercise" type="button">＋ Добавить упражнение</button>
       <div class="record-list" id="exercise-list">${exerciseCards()}</div>
-      <button class="button button-secondary" id="check-exercises" type="button">Проверить</button><div id="exercise-check-result" aria-live="polite"></div>
-      <h2>Справочники и источники</h2>${referencesMarkup()}
-      <p class="hint">Классификаторы и клинические рекомендации следует выбирать и проверять при разработке функции рекомендаций; демонстрация не оценивает безопасность упражнений.</p>`;
+      <button class="button button-secondary" id="check-exercises" type="button">Проверить</button><div id="exercise-check-result" aria-live="polite"></div>`;
+  }
+  function renderActivity() {
+    return `<p class="eyebrow">ДВИЖЕНИЕ</p><h1>Физическая активность и упражнения</h1>
+      <section class="doctor-nutrition orders-level">
+      <p class="eyebrow">УРОВЕНЬ 1 · НАЗНАЧЕНИЯ ВРАЧА</p>
+      <div class="field"><label for="doctor-activity">Физическая активность и упражнения, рекомендованные врачом</label><textarea id="doctor-activity" maxlength="3000" data-path="doctorActivity" placeholder="Укажите назначения или напишите «Нет»">${esc(state.doctorActivity)}</textarea>${voiceFieldMarkup("doctor-activity")}<small>Укажите назначения либо напишите «Нет», чтобы перейти к следующим разделам.</small></div>
+      <button class="button button-secondary" type="button" data-go-step="5">Открыть справочник здоровья</button>
+      </section>
+      <div id="activity-recommendations">${activityRecommendationsMarkup()}</div>`;
   }
 
   function printableValue(value) { return value ? esc(value).replace(/\n/g, "<br>") : "Не указано"; }
@@ -516,6 +705,7 @@
       <h2>Питание и продукты</h2><div class="muted-empty">Персональные рекомендации по питанию и продуктам пока не созданы.</div>
       <h3 class="subheading">Привычные продукты</h3>${state.checkedProducts.length ? `<div class="record-list">${state.checkedProducts.map((x) => `<article class="record-card"><h3>${esc(x.name || "Без названия")}</h3><p>Причина: ${printableValue(x.reason)}</p><p>Проверка не выполнялась.</p></article>`).join("")}</div>` : `<p class="hint">Продукты не добавлены.</p>`}
       <h2>Физическая активность и упражнения</h2><div class="muted-empty">Персональные рекомендации по активности пока не созданы.</div>
+      <h3 class="subheading">Назначения врача по физической активности</h3><div class="summary-item full"><span>${state.doctorActivity ? printableValue(state.doctorActivity) : "Назначения врача ещё не заполнены."}</span></div>
       ${state.checkedExercises.length ? `<div class="record-list">${state.checkedExercises.map((x) => `<article class="record-card"><h3>${esc(x.name || "Без названия")}</h3><p>Проверка не выполнялась.</p></article>`).join("")}</div>` : `<p class="hint">Упражнения не добавлены.</p>`}
       <h2>Сведения, внесённые пользователем</h2>
       <div class="summary-grid">
@@ -535,7 +725,7 @@
       </div>
       <h2>Источники</h2>${referencesMarkup()}
       <p class="hint">Сохранённый файл включает читаемую копию этой страницы и структурированный профиль для восстановления. Храните его в безопасном месте.</p>
-      <button class="button button-primary" id="save-recommendations" type="button">Сохранить рекомендации (HTML)</button>`;
+      <button class="button button-primary" id="save-recommendations" type="button">Сохранить Паспорт здоровья (HTML)</button>`;
   }
 
   function validateBasics() {
@@ -559,7 +749,11 @@
       else state[group] = target.value;
       if (target.id === "doctor-nutrition") {
         const container = byId("nutrition-recommendations");
-        if (container) container.innerHTML = target.value.trim() ? nutritionRecommendationsMarkup() : `<div class="muted-empty">Рекомендации КЗ не отображаются до заполнения назначений врача по питанию.</div>`;
+        if (container) container.innerHTML = target.value.trim() ? nutritionRecommendationsMarkup() : `<div class="muted-empty">Сначала заполните поле назначений врача или укажите «Нет». До этого разделы рекомендаций и проверки не отображаются.</div>`;
+      }
+      if (target.id === "doctor-activity") {
+        const container = byId("activity-recommendations");
+        if (container) container.innerHTML = activityRecommendationsMarkup();
       }
     } else if (target.matches("[data-diagnosis]")) {
       const diagnosisIndex = Number(target.dataset.diagnosis);
@@ -597,7 +791,7 @@
 
   function stateForFile() {
     const copy = JSON.parse(JSON.stringify(state));
-    copy.version = 4;
+    copy.version = 5;
     return JSON.stringify(copy).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026");
   }
 
@@ -617,7 +811,7 @@ ${standaloneSummary()}
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "health-compass-profile.html";
+    link.download = "passport-zdorovya.html";
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -627,11 +821,14 @@ ${standaloneSummary()}
 
   function standaloneSummary() {
     const p = state.personal;
+    const diagnoses = state.diagnoses.filter((diagnosis) => diagnosis.name || diagnosis.medicines.some((medicine) => Object.values(medicine).some(Boolean)));
     const list = (items, formatter, empty) => items.length ? items.map((item, index) => `<div class="item">${formatter(item, index)}</div>`).join("") : `<p class="muted">${empty}</p>`;
-    return `<h2>Профиль</h2><div class="item"><strong>Дата рождения / возраст:</strong> ${p.birthDate ? esc(p.birthDate) : "Не указана"} / ${p.age ? `${esc(p.age)} лет` : "Не указан"}<br>
+    return `<h2>Краткая сводка</h2><div class="print-summary"><p>${diagnoses.length ? `Диагнозы и жалобы: ${diagnoses.map((item) => esc(item.name || "Название не указано")).join("; ")}` : "Диагнозы и жалобы не указаны."} Аллергии: ${esc(state.medical.allergies || "не указаны")}. Ограничения: ${esc(state.medical.restrictions || "не указаны")}.</p></div>
+      <h2>Профиль</h2><div class="item"><strong>Дата рождения / возраст:</strong> ${p.birthDate ? esc(p.birthDate) : "Не указана"} / ${p.age ? `${esc(p.age)} лет` : "Не указан"}<br>
       <strong>Пол:</strong> ${esc(({ female: "Женский", male: "Мужской" })[p.sex] || "Не указан")}<br><strong>Рост / вес:</strong> ${p.height ? `${esc(p.height)} см` : "Не указан"} / ${p.weight ? `${esc(p.weight)} кг` : "Не указан"}<br>
       <strong>Талия:</strong> ${p.waist ? `${esc(p.waist)} см` : "Не указана"}<br><strong>Активность:</strong> ${esc(({ low: "Низкая", moderate: "Умеренная", high: "Высокая" })[p.activity] || "Не указана")}</div>
       <h2>Назначения врача по питанию</h2><div class="item">${state.doctorNutrition ? printableValue(state.doctorNutrition) : "Назначения врача ещё не заполнены. Рекомендации КЗ не сформированы."}</div>
+      <h2>Назначения врача по физической активности</h2><div class="item">${state.doctorActivity ? printableValue(state.doctorActivity) : "Назначения врача ещё не заполнены."}</div>
       <h2>Диагнозы и связанные лекарства</h2>${list(state.diagnoses.filter((diagnosis) => diagnosis.name || diagnosis.medicines.some((medicine) => Object.values(medicine).some(Boolean))), (diagnosis, diagnosisIndex) => {
         const medicines = diagnosis.medicines.filter((medicine) => Object.values(medicine).some(Boolean));
         const status = ({ doctor: "Диагноз, установленный врачом", symptom: "Жалоба или симптом", unclassified: "Пользовательское описание, не классифицированное справочником" })[diagnosis.status] || "Пользовательское описание";
@@ -707,8 +904,8 @@ ${standaloneSummary()}
         };
       });
     return {
-      diagnoses: (diagnosisNames.length ? diagnosisNames : [""]).map((name) => ({ name: typeof name === "string" ? name : "", medicines: [] })),
-      medicines
+      diagnoses: diagnosisNames.map((name) => ({ name, medicines: [] })),
+      medicines: medicines.map((medicine) => ({ ...medicine, association: "" }))
     };
   }
 
@@ -719,45 +916,72 @@ ${standaloneSummary()}
     const container = byId("voice-preview-result");
     const confirmButton = byId("voice-confirm");
     if (!container) return;
+    const associationOptions = [
+      ...state.diagnoses.flatMap((diagnosis, index) => diagnosis.name.trim() ? [[`existing.${index}`, `Текущая запись: ${diagnosis.name}`]] : []),
+      ...preview.diagnoses.flatMap((diagnosis, index) => diagnosis.name ? [[`new.${index}`, `Распознано в этой фразе: ${diagnosis.name}`]] : [])
+    ];
     container.innerHTML = `<div class="voice-review-card"><p><strong>Проверьте распознанное</strong></p>
       <p><strong>Диагнозы и жалобы:</strong> ${preview.diagnoses.length ? preview.diagnoses.map((item) => esc(item.name || "Не распознано")).join("; ") : "Не распознано"}</p>
-      <p><strong>Лекарства:</strong> ${preview.medicines.length ? preview.medicines.map((item) => esc([item.name, item.dose, item.frequency, item.duration].filter(Boolean).join(" — "))).join("; ") : "Не распознано"}</p>
-      <p class="hint">Неизвестные сведения остаются пустыми. Ничего не назначается автоматически.</p></div>`;
-    if (confirmButton) confirmButton.disabled = false;
+      ${preview.medicines.length ? `<h3>Лекарства — выберите диагноз отдельно для каждого</h3>${preview.medicines.map((item, index) => `<div class="voice-medicine-review"><p><strong>${esc([item.name, item.dose, item.frequency, item.duration].filter(Boolean).join(" — ") || "Не распознано")}</strong></p><label for="voice-medicine-association-${index}">Связать с записью</label><select id="voice-medicine-association-${index}" data-voice-association="${index}"><option value="">Выберите запись</option>${associationOptions.map(([value, label]) => `<option value="${value}">${esc(label)}</option>`).join("")}</select></div>`).join("")}` : ""}
+      ${preview.medicines.length && !associationOptions.length ? `<p class="search-status search-unavailable">Для лекарств не найдено ни одной заполненной записи. Добавьте диагноз или жалобу вручную, затем повторите предварительный просмотр.</p>` : ""}
+      <p class="hint">Распознавание не устанавливает диагноз. Неизвестные дозировки остаются пустыми. Лекарства не будут сохранены, пока вы явно не выберете для каждого связь.</p></div>`;
+    if (confirmButton) confirmButton.disabled = preview.medicines.length > 0;
   }
 
   function confirmVoiceProfile() {
     if (!pendingVoicePreview) return;
     const preview = pendingVoicePreview;
-    preview.diagnoses.forEach((item, diagnosisIndex) => {
-      if (diagnosisIndex === 0 && !state.diagnoses[0].name && state.diagnoses[0].medicines.length === 1 && !state.diagnoses[0].medicines[0].name) {
-        state.diagnoses[0].name = item.name;
-      } else if (item.name) {
-        state.diagnoses.push({ name: item.name, code: "", status: "unclassified", entryType: "unclassified", source: null, originalName: "", foundationUri: "", linearizationUri: "", medicines: [{ name: "", dose: "", frequency: "", startDate: "", duration: "", tradeName: "", ingredient: "", genericName: "", form: "", strength: "", rxcui: "", source: null }] });
-      }
-    });
-    if (preview.medicines.length) {
-      let firstIndex = state.diagnoses.findIndex((item) => item.name);
-      if (firstIndex < 0) firstIndex = 0;
-      const target = state.diagnoses[firstIndex];
-      if (!target.medicines.length) target.medicines = [{ name: "", dose: "", frequency: "", startDate: "", duration: "", tradeName: "", ingredient: "", genericName: "", form: "", strength: "", rxcui: "", source: null }];
-      preview.medicines.forEach((item, index) => {
-        if (index === 0 && !target.medicines[0].name) target.medicines[0] = {
-          name: item.name, dose: item.dose, frequency: item.frequency, startDate: item.startDate, duration: item.duration,
-          tradeName: "", ingredient: "", genericName: "", form: "", strength: "", rxcui: "", source: null
-        };
-        else target.medicines.push({
-          name: item.name, dose: item.dose, frequency: item.frequency, startDate: item.startDate, duration: item.duration,
-          tradeName: "", ingredient: "", genericName: "", form: "", strength: "", rxcui: "", source: null
-        });
-      });
+    if (preview.medicines.some((item) => !item.association)) {
+      toast("Выберите, к какой записи относится каждое распознанное лекарство. Ничего ещё не сохранено.");
+      return;
     }
+    for (const medicine of preview.medicines) {
+      const [kind, indexText] = medicine.association.split(".");
+      const index = Number(indexText);
+      if (kind === "existing" && !state.diagnoses[index]?.name.trim()) {
+        toast("Связь с существующей записью больше недоступна. Проверьте предварительный просмотр заново.");
+        return;
+      }
+      if (kind === "new" && !preview.diagnoses[index]?.name) {
+        toast("Для лекарства нужно выбрать распознанную или существующую запись.");
+        return;
+      }
+    }
+    const newDiagnosisTargets = new Map();
+    preview.diagnoses.forEach((item, diagnosisIndex) => {
+      if (!item.name) return;
+      let targetIndex = state.diagnoses.findIndex((diagnosis) => !diagnosis.name.trim() && diagnosis.medicines.every((medicine) => !medicine.name.trim()));
+      if (targetIndex < 0) {
+        targetIndex = state.diagnoses.length;
+        state.diagnoses.push({ name: "", code: "", status: "unclassified", entryType: "unclassified", source: null, originalName: "", foundationUri: "", linearizationUri: "", medicines: [{ name: "", dose: "", frequency: "", startDate: "", duration: "", tradeName: "", ingredient: "", genericName: "", form: "", strength: "", rxcui: "", source: null }] });
+      }
+      state.diagnoses[targetIndex].name = item.name;
+      state.diagnoses[targetIndex].status = "unclassified";
+      newDiagnosisTargets.set(diagnosisIndex, targetIndex);
+    });
+    preview.medicines.forEach((item) => {
+      const [kind, indexText] = item.association.split(".");
+      const targetIndex = kind === "existing" ? Number(indexText) : newDiagnosisTargets.get(Number(indexText));
+      const target = state.diagnoses[targetIndex];
+      if (!target) return;
+      const blankMedicine = target.medicines.find((medicine) => !medicine.name.trim());
+      const medicine = {
+        name: item.name, dose: item.dose, frequency: item.frequency, startDate: item.startDate, duration: item.duration,
+        tradeName: "", ingredient: "", genericName: "", form: "", strength: "", rxcui: "", source: null
+      };
+      if (blankMedicine) Object.assign(blankMedicine, medicine);
+      else target.medicines.push(medicine);
+    });
     persist();
     render();
-    toast("Проведена проверка и сохранены только подтверждённые данные.");
+    toast("Распознанные сведения сохранены после вашей проверки и подтверждения.");
   }
 
   function startVoiceInput() {
+    if (!byId("voice-consent")?.checked) {
+      toast("Перед записью отметьте согласие на обработку речи сервисом браузера. Можно продолжить обычный ввод.");
+      return;
+    }
     const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Recognition) {
       toast("Голосовой ввод не поддерживается этим браузером. Можно продолжить обычный ввод.");
@@ -783,6 +1007,35 @@ ${standaloneSummary()}
       if (review?.value.trim()) previewVoiceProfile(review.value.trim());
     };
     try { recognition.start(); toast("Разрешённая запись начата. Произнесите сведения для проверки."); }
+    catch (error) { toast("Невозможно начать запись. Проверьте разрешение микрофона."); }
+  }
+
+  function startFieldDictation(targetId) {
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) {
+      toast("Голосовой ввод не поддерживается этим браузером. Можно продолжить обычный ввод.");
+      return;
+    }
+    if (!window.confirm("Распознавание выполняет браузер; аудио может обрабатываться его поставщиком вне сайта. Продолжить?")) return;
+    const recognition = new Recognition();
+    recognition.lang = "ru-RU";
+    recognition.interimResults = false;
+    recognition.continuous = false;
+    let transcript = "";
+    recognition.onresult = (event) => {
+      transcript = Array.from(event.results).map((result) => result[0].transcript).join(" ").trim();
+    };
+    recognition.onerror = (event) => {
+      toast(event.error === "not-allowed"
+        ? "Доступ к микрофону не разрешён. Продолжите обычный ввод."
+        : "Распознавание не завершено. Повторите запись или введите текст вручную.");
+    };
+    recognition.onend = () => {
+      const review = byId(`dictation-review-${targetId}`);
+      if (!review || !transcript) return;
+      review.innerHTML = `<label for="dictation-value-${esc(targetId)}">Проверьте распознанный текст</label><textarea id="dictation-value-${esc(targetId)}" maxlength="3000">${esc(transcript)}</textarea><div class="dictation-actions"><button class="button button-secondary" type="button" data-apply-dictation="${esc(targetId)}">Подтвердить текст</button><button class="button button-quiet" type="button" data-discard-dictation="${esc(targetId)}">Отменить</button></div>`;
+    };
+    try { recognition.start(); }
     catch (error) { toast("Невозможно начать запись. Проверьте разрешение микрофона."); }
   }
 
@@ -819,10 +1072,21 @@ ${standaloneSummary()}
   }
 
   document.addEventListener("input", (event) => {
+    if (event.target.id === "voice-review") {
+      pendingVoicePreview = null;
+      const confirmButton = byId("voice-confirm");
+      if (confirmButton) confirmButton.disabled = true;
+    }
     if (event.target.matches("[data-path], [data-diagnosis], [data-medicine]")) syncControl(event.target);
   });
   document.addEventListener("change", (event) => {
     if (event.target.matches("[data-path], [data-diagnosis], [data-medicine]")) syncControl(event.target);
+    if (event.target.matches("[data-voice-association]") && pendingVoicePreview) {
+      const medicine = pendingVoicePreview.medicines[Number(event.target.dataset.voiceAssociation)];
+      if (medicine) medicine.association = event.target.value;
+      const confirmButton = byId("voice-confirm");
+      if (confirmButton) confirmButton.disabled = pendingVoicePreview.medicines.some((item) => !item.association);
+    }
     if (event.target.matches("[data-diagnosis-status]")) {
       const diagnosisIndex = Number(event.target.dataset.diagnosisStatus);
       if (state.diagnoses[diagnosisIndex]) state.diagnoses[diagnosisIndex].status = ["doctor", "symptom", "unclassified"].includes(event.target.value) ? event.target.value : "unclassified";
@@ -833,6 +1097,24 @@ ${standaloneSummary()}
     const target = event.target.closest("button");
     if (!target) return;
     if (target.dataset.goStep !== undefined) { navigate(Number(target.dataset.goStep)); return; }
+    if (target.dataset.dictateTarget !== undefined) { startFieldDictation(target.dataset.dictateTarget); return; }
+    if (target.dataset.applyDictation !== undefined) {
+      const field = byId(target.dataset.applyDictation);
+      const review = byId(`dictation-value-${target.dataset.applyDictation}`);
+      if (field && review) {
+        field.value = review.value;
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+        field.dispatchEvent(new Event("change", { bubbles: true }));
+        const container = byId(`dictation-review-${target.dataset.applyDictation}`);
+        if (container) container.innerHTML = `<p class="search-status">Распознанный текст подтверждён и внесён. При необходимости исправьте его вручную.</p>`;
+      }
+      return;
+    }
+    if (target.dataset.discardDictation !== undefined) {
+      const container = byId(`dictation-review-${target.dataset.discardDictation}`);
+      if (container) container.innerHTML = "";
+      return;
+    }
     if (target.id === "voice-start") { startVoiceInput(); return; }
     if (target.id === "voice-preview") { previewVoiceProfile(byId("voice-review")?.value || ""); return; }
     if (target.id === "voice-confirm") { confirmVoiceProfile(); return; }

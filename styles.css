@@ -126,6 +126,34 @@ p { line-height: 1.65; }
 .search-status { padding: .55rem .65rem; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); background: #fbfdfc; font-size: .78rem; }
 .search-unavailable { border-color: #e8c98f; color: #74541e; background: var(--amber-bg); }
 .voice-panel, .doctor-nutrition { margin: 1rem 0; padding: 1rem; border: 1px solid var(--line); border-radius: 12px; background: #fbfdfc; }
+.information-level { margin: 1rem 0; padding: 1rem; border: 1px solid var(--line); border-radius: 12px; }
+.information-level h2 { margin: .25rem 0 .45rem; }
+.information-level > p:not(.eyebrow) { margin: .4rem 0; color: var(--muted); font-size: .9rem; }
+.orders-level { background: #fbfdfc; }
+.personal-level { border-color: #e8c98f; background: #fffaf0; }
+.reference-level { background: #f3f8fb; }
+.handbook-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
+.handbook-card { min-width: 0; padding: 1rem; border: 1px solid var(--line); border-radius: 12px; background: white; }
+.handbook-card h3 { margin-bottom: .65rem; }
+.handbook-card > p { color: var(--muted); font-size: .88rem; }
+.handbook-card dl { display: grid; gap: .55rem; margin: 0; }
+.handbook-card dl > div { display: grid; grid-template-columns: minmax(115px, .34fr) minmax(0, 1fr); gap: .65rem; }
+.handbook-card dt { font-size: .8rem; font-weight: 700; }
+.handbook-card dd { margin: 0; color: var(--muted); font-size: .82rem; line-height: 1.5; }
+.handbook-sources { margin: .8rem 0 0; font-size: .76rem; line-height: 1.6; overflow-wrap: anywhere; }
+.handbook-sources a { display: inline-block; margin: .1rem .25rem .1rem 0; }
+.voice-consent { display: flex; align-items: flex-start; gap: .55rem; margin: .8rem 0; color: var(--ink); font-size: .82rem; line-height: 1.5; }
+.voice-consent input { flex: 0 0 auto; margin-top: .2rem; accent-color: var(--green); }
+.voice-medicine-review { margin: .6rem 0; padding: .7rem; border: 1px solid var(--line); border-radius: 8px; background: white; }
+.voice-medicine-review label { display: block; margin: .45rem 0 .25rem; font-size: .82rem; font-weight: 650; }
+.voice-medicine-review select { width: 100%; min-height: 42px; padding: .5rem; border: 1px solid #cbd9d2; border-radius: 8px; background: white; }
+.dictation-controls { display: grid; justify-items: start; gap: .35rem; }
+.dictation-review { width: 100%; }
+.dictation-review:empty { display: none; }
+.dictation-review > label { display: block; margin: .25rem 0; font-size: .82rem; font-weight: 650; }
+.dictation-review textarea { width: 100%; min-height: 70px; padding: .6rem; border: 1px solid #cbd9d2; border-radius: 8px; }
+.dictation-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .4rem; }
+.dictation-actions .button { min-height: 36px; }
 .voice-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .voice-panel h2 { margin: 0 0 .25rem; }
 .voice-panel textarea { width: 100%; min-height: 92px; margin-top: .35rem; padding: .7rem; border: 1px solid #cbd9d2; border-radius: 9px; resize: vertical; }
@@ -144,7 +172,7 @@ p { line-height: 1.65; }
   .content-panel h1 { font-size: 20pt; }
   .content-panel h2 { font-size: 13pt; break-after: avoid; }
   .summary-grid { grid-template-columns: repeat(2, 1fr); }
-  .summary-item, .brief-summary, .record-card, .diagnosis-editor { break-inside: avoid; }
+  .summary-item, .brief-summary, .record-card, .diagnosis-editor, .handbook-card { break-inside: avoid; }
   a { color: inherit; text-decoration: none; }
 }
 
@@ -168,6 +196,8 @@ p { line-height: 1.65; }
   .header-actions { flex-direction: column; align-items: end; }
   .header-actions .button { min-height: 30px; }
   .form-grid, .factor-grid, .info-grid, .recommendation-grid, .summary-grid { grid-template-columns: 1fr; }
+  .handbook-grid { grid-template-columns: 1fr; }
+  .handbook-card dl > div { grid-template-columns: 1fr; gap: .15rem; }
   .factor-range-grid, .references-compact .ref-links { grid-template-columns: 1fr; }
   .field.full { grid-column: auto; }
   .section-heading { align-items: start; flex-direction: column; }

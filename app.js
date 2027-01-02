@@ -166,7 +166,7 @@
   function renderBasics() {
     const p = state.personal;
     return `<p class="eyebrow">НАЧАЛО ПУТИ</p>
-      <h1>Ваш персональный ЗОЖ-компас</h1>
+      <h1>Компас здоровья</h1>
       <p class="intro">Заполните профиль, чтобы собрать важную информацию о здоровье в одном месте. Все данные вводите только вы.</p>
       <div class="callout">«Помни! Что полезно для одного, может быть вредно для другого. Пользуйтесь данными доказательной медицины!»</div>
       <section class="factor-overview" aria-labelledby="factor-heading">

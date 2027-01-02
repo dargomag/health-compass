@@ -116,6 +116,15 @@ p { line-height: 1.65; }
 .references-compact .ref-links { grid-template-columns: repeat(2, minmax(0,1fr)); }
 .references-compact .ref-links a { font-size: .76rem; }
 .summary-item.full { grid-column: 1 / -1; }
+.source-meta { margin: .65rem 0; padding: .65rem .75rem; border-left: 3px solid var(--green); border-radius: 0 8px 8px 0; background: #f4f8f6; color: var(--muted); font-size: .78rem; line-height: 1.55; }
+.source-meta.full { grid-column: 1 / -1; }
+.search-results { display: grid; gap: .35rem; margin-top: .35rem; }
+.search-option { display: grid; gap: .15rem; width: 100%; padding: .65rem .75rem; text-align: left; border: 1px solid var(--line); border-radius: 8px; background: white; color: var(--ink); }
+.search-option:hover { border-color: #acd0c0; background: #f8fbf9; }
+.search-option strong { font-size: .84rem; }
+.search-option span, .search-option small { color: var(--muted); font-size: .72rem; }
+.search-status { padding: .55rem .65rem; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); background: #fbfdfc; font-size: .78rem; }
+.search-unavailable { border-color: #e8c98f; color: #74541e; background: var(--amber-bg); }
 
 @media (max-width: 760px) {
   .site-header { min-height: 68px; padding: .7rem 1rem; }

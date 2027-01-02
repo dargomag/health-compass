@@ -4,16 +4,17 @@
   const STORAGE_KEY = "health-compass-profile-v1";
   const steps = ["Основные параметры", "Медицинские сведения", "Продукты", "Активность", "Мои рекомендации"];
   const emptyState = () => ({
-    version: 2,
+    version: 3,
     currentStep: 0,
     personal: { birthDate: "", age: "", sex: "", height: "", weight: "", waist: "", activity: "" },
-    diagnoses: [{ name: "", medicines: [] }],
+    diagnoses: [{ name: "", code: "", status: "unclassified", entryType: "unclassified", source: null, originalName: "", foundationUri: "", linearizationUri: "", medicines: [] }],
     medical: { allergies: "", intolerances: "", restrictions: "" },
     checkedProducts: [],
     checkedExercises: []
   });
   let state = emptyState();
   let toastTimer;
+  const drugSearchCache = new Map();
 
   const byId = (id) => document.getElementById(id);
   const pageContent = byId("page-content");
@@ -49,12 +50,24 @@
       frequency: safeString(item && item.frequency, 200),
       reason: safeString(item && item.reason, 500),
       startDate: safeString(item && item.startDate, 10),
-      duration: safeString(item && item.duration, 200)
+      duration: safeString(item && item.duration, 200),
+      tradeName: safeString(item && item.tradeName, 200),
+      ingredient: safeString(item && item.ingredient, 300),
+      genericName: safeString(item && item.genericName, 300),
+      form: safeString(item && item.form, 200),
+      strength: safeString(item && item.strength, 200),
+      rxcui: safeString(item && item.rxcui, 30),
+      source: item && typeof item.source === "object" ? {
+        name: safeString(item.source.name, 200),
+        url: safeString(item.source.url, 500),
+        checkedAt: safeString(item.source.checkedAt, 30),
+        version: safeString(item.source.version, 100)
+      } : null
     };
   }
 
   function normalizeImported(input) {
-    if (!input || typeof input !== "object" || ![1, 2].includes(input.version)) throw new Error("Формат файла не поддерживается.");
+    if (!input || typeof input !== "object" || ![1, 2, 3].includes(input.version)) throw new Error("Формат файла не поддерживается.");
     const result = emptyState();
     const personal = input.personal && typeof input.personal === "object" ? input.personal : {};
     result.personal = {
@@ -68,11 +81,24 @@
     };
     if (Array.isArray(input.diagnoses) && input.diagnoses.length) {
       result.diagnoses = input.diagnoses.slice(0, 100).map((item) => {
-        if (typeof item === "string") return { name: safeString(item, 1000), medicines: [] };
+        if (typeof item === "string") return { name: safeString(item, 1000), code: "", status: "unclassified", entryType: "unclassified", source: null, originalName: "", foundationUri: "", linearizationUri: "", medicines: [] };
         const medicines = Array.isArray(item && item.medicines)
           ? item.medicines.slice(0, 100).map(normalizeMedicine)
           : [];
-        return { name: safeString(item && item.name, 1000), medicines };
+        return {
+          name: safeString(item && item.name, 1000),
+          code: safeString(item && item.code, 100),
+          status: ["doctor", "symptom", "unclassified"].includes(item && item.status) ? item.status : "unclassified",
+          entryType: ["symptom", "complaint", "disease", "diagnosis", "unclassified"].includes(item && item.entryType) ? item.entryType : "unclassified",
+          source: item && typeof item.source === "object" ? {
+            name: safeString(item.source.name, 200), url: safeString(item.source.url, 500),
+            checkedAt: safeString(item.source.checkedAt, 30), version: safeString(item.source.version, 100)
+          } : null,
+          originalName: safeString(item && item.originalName, 1000),
+          foundationUri: safeString(item && item.foundationUri, 500),
+          linearizationUri: safeString(item && item.linearizationUri, 500),
+          medicines
+        };
       });
     }
     if (Array.isArray(input.medicines) && input.medicines.length) {
@@ -126,6 +152,11 @@
     byId("next-button").textContent = state.currentStep === steps.length - 1 ? "Готово" : "Продолжить →";
     byId("form-error").hidden = true;
     pageContent.innerHTML = [renderBasics, renderMedical, renderProducts, renderActivity, renderSummary][state.currentStep]();
+    if (state.currentStep === 1) {
+      setupSearchTools();
+      pageContent.querySelectorAll("[data-diagnosis-search]").forEach(setupDiagnosisSearchInput);
+      pageContent.querySelectorAll("[data-medicine-search]").forEach(setupDrugSearchInput);
+    }
     pageContent.focus({ preventScroll: true });
   }
 
@@ -168,19 +199,194 @@
       <div class="field"><label for="import-file">Загрузить ранее сохранённый HTML-файл</label><input id="import-file" type="file" accept=".html,.htm,text/html"><small>Файл будет обработан локально. Его HTML-код не исполняется.</small></div>`;
   }
 
+  function diagnosisSourceMarkup(diagnosis, diagnosisIndex) {
+    if (!diagnosis.code && !diagnosis.source) return `<div class="source-meta" id="diagnosis-source-${diagnosisIndex}"></div>`;
+    const source = diagnosis.source || {};
+    return `<div class="source-meta" id="diagnosis-source-${diagnosisIndex}"><strong>МКБ-11:</strong> ${esc(diagnosis.code || "код не указан")}<br>
+      ${diagnosis.originalName ? `<strong>Название записи:</strong> ${esc(diagnosis.originalName)}<br>` : ""}
+      ${diagnosis.entryType ? `<strong>Тип справочной записи:</strong> ${esc(({ symptom: "симптом или жалоба", complaint: "жалоба", disease: "запись заболевания", diagnosis: "запись диагноза", unclassified: "не уточнён" })[diagnosis.entryType] || "не уточнён")}<br>` : ""}
+      <strong>Справочник:</strong> ${source.url ? `<a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.name || "МКБ-11 — ВОЗ")}</a>` : "МКБ-11 — ВОЗ"}${source.checkedAt ? `<br><small>Проверено: ${esc(source.checkedAt)}${source.version ? `; версия: ${esc(source.version)}` : ""}</small>` : ""}</div>`;
+  }
+
+  function medicineSourceMarkup(medicine, diagnosisIndex, medicineIndex) {
+    const source = medicine.source;
+    const id = `medicine-source-${diagnosisIndex}-${medicineIndex}`;
+    if (!source && !medicine.rxcui) return `<div class="source-meta full" id="${id}"></div>`;
+    return `<div class="source-meta full" id="${id}"><strong>Торговое название:</strong> ${esc(medicine.tradeName || medicine.name || "не указано")}<br>
+      <strong>МНН / действующее вещество:</strong> ${esc(medicine.genericName || medicine.ingredient || "не указано")}<br>
+      ${medicine.form ? `<strong>Форма:</strong> ${esc(medicine.form)}<br>` : ""}
+      ${medicine.strength ? `<strong>Доза формы:</strong> ${esc(medicine.strength)}<br>` : ""}
+      ${medicine.rxcui ? `<strong>RxCUI:</strong> ${esc(medicine.rxcui)}<br>` : ""}
+      ${source ? `<strong>Справочник:</strong> <a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.name)}</a>${source.checkedAt ? `<br><small>Проверено: ${esc(source.checkedAt)}${source.version ? `; версия: ${esc(source.version)}` : ""}</small>` : ""}` : ""}</div>`;
+  }
+
+  const icdSearchCache = new Map();
+  const diagnosisSearchTimers = new Map();
+
+  function setupSearchTools() {
+    // The direct ICD API search is configured below by setupDiagnosisSearchInput.
+  }
+
+  function setupDiagnosisSearchInput(input) {
+    if (!input) return;
+    input.addEventListener("input", () => {
+      const diagnosisIndex = Number(input.dataset.diagnosisSearch);
+      clearTimeout(diagnosisSearchTimers.get(diagnosisIndex));
+      const timer = setTimeout(() => searchIcd(input.value.trim(), diagnosisIndex), 350);
+      diagnosisSearchTimers.set(diagnosisIndex, timer);
+    });
+  }
+
+  function stripHtml(value) {
+    const template = document.createElement("template");
+    template.innerHTML = String(value || "");
+    return (template.content.textContent || "").replace(/\s+/g, " ").trim();
+  }
+
+  function classifyIcdEntry(query, title) {
+    const symptomWords = ["головокруж", "боль", "болезнен", "кашель", "тошнот", "рвот", "слабост", "жалоб", "повышенн"];
+    const diseaseWords = ["астма", "болезнь", "расстройство", "синдром", "диабет", "гипертенз", "артрит"];
+    const normalized = `${query} ${title}`.toLocaleLowerCase("ru");
+    if (symptomWords.some((word) => normalized.includes(word))) return "symptom";
+    if (diseaseWords.some((word) => normalized.includes(word))) return "disease";
+    return "unclassified";
+  }
+
+  async function searchIcd(query, diagnosisIndex) {
+    const resultsContainer = byId(`icd-results-${diagnosisIndex}`);
+    if (!resultsContainer) return;
+    if (query.length < 2) { resultsContainer.innerHTML = ""; return; }
+    resultsContainer.innerHTML = `<div class="search-status">Поиск в МКБ-11…</div>`;
+    try {
+      const url = `https://icd11restapi-developer-test.azurewebsites.net/icd/release/11/2026-01/mms/search?q=${encodeURIComponent(query)}&flatResults=true&highlightingEnabled=false&language=ru`;
+      const response = await fetch(url, { headers: { "Accept": "application/json", "API-Version": "v2", "Accept-Language": "ru" } });
+      if (!response.ok) throw new Error(`ICD API ${response.status}`);
+      const payload = await response.json();
+      const items = (payload.destinationEntities || payload.entities || []).slice(0, 8).map((entity) => {
+        const title = stripHtml(entity.title || entity.label || entity.bestMatchText || "");
+        const originalName = stripHtml(entity.originalTitle || entity.stemTitle || entity.title || "");
+        return {
+          name: title,
+          originalName: originalName || title,
+          code: String(entity.theCode || entity.code || "").trim(),
+          foundationUri: String(entity.id || entity.foundationUri || ""),
+          linearizationUri: String(entity.id || entity.linearizationUri || ""),
+          entryType: classifyIcdEntry(query, title)
+        };
+      }).filter((item) => item.name);
+      if (!items.length) {
+        resultsContainer.innerHTML = `<div class="search-status">Совпадений МКБ-11 не найдено. Можно оставить ручное описание и выбрать статус самостоятельно.</div>`;
+        return;
+      }
+      icdSearchCache.set(String(diagnosisIndex), items);
+      const typeLabels = { symptom: "симптом или жалоба", complaint: "жалоба", disease: "запись заболевания", diagnosis: "запись диагноза", unclassified: "тип справочной записи не уточнён" };
+      resultsContainer.innerHTML = items.map((item, index) =>
+        `<button class="search-option" type="button" data-icd-result="${diagnosisIndex}.${index}">
+          <strong>${esc(item.name)}</strong>
+          ${item.code ? `<span>Код МКБ-11: ${esc(item.code)}</span>` : ""}
+          <span>Тип: ${esc(typeLabels[item.entryType])}</span>
+          <small>МКБ-11 — ВОЗ; источник для проверки записи</small>
+        </button>`).join("");
+    } catch (error) {
+      resultsContainer.innerHTML = `<div class="search-status search-unavailable">Поиск МКБ-11 временно недоступен. Можно продолжить ручной ввод. Старые подсказки не используются.</div>`;
+    }
+  }
+
+  const drugSearchTimers = new Map();
+  function setupDrugSearchInput(input) {
+    if (!input) return;
+    input.addEventListener("input", () => {
+      const [diagnosisIndex, medicineIndex] = input.dataset.medicineSearch.split(".").map(Number);
+      const key = `${diagnosisIndex}-${medicineIndex}`;
+      clearTimeout(drugSearchTimers.get(key));
+      const timer = setTimeout(() => searchMedicines(input.value.trim(), diagnosisIndex, medicineIndex), 350);
+      drugSearchTimers.set(key, timer);
+    });
+  }
+
+  async function searchMedicines(query, diagnosisIndex, medicineIndex) {
+    const resultsContainer = byId(`medicine-results-${diagnosisIndex}-${medicineIndex}`);
+    if (!resultsContainer) return;
+    if (query.length < 2) { resultsContainer.innerHTML = ""; return; }
+    resultsContainer.innerHTML = `<div class="search-status">Поиск в RxTerms/RxNav…</div>`;
+    try {
+      const response = await fetch(`https://clinicaltables.nlm.nih.gov/api/rxterms/v3/search?terms=${encodeURIComponent(query)}&ef=STRENGTHS_AND_FORMS,RXCUIS`);
+      if (!response.ok) throw new Error("RxTerms unavailable");
+      const payload = await response.json();
+      const names = payload[1] || [];
+      const strengths = payload[2]?.STRENGTHS_AND_FORMS || [];
+      const rxcuis = payload[2]?.RXCUIS || [];
+      if (!names.length) {
+        resultsContainer.innerHTML = `<div class="search-status">Совпадений в справочнике не найдено. Можно продолжить ручной ввод.</div>`;
+        return;
+      }
+      const checkedAt = new Date().toISOString().slice(0, 10);
+      const items = names.slice(0, 8).map((name, index) => ({
+        name,
+        rxcui: String(rxcuis[index]?.[0] || ""),
+        strength: Array.isArray(strengths[index]) ? strengths[index].join("; ") : String(strengths[index] || ""),
+        source: { name: "RxTerms — NLM Clinical Tables / RxNav", url: "https://clinicaltables.nlm.nih.gov/", checkedAt, version: "NLM current API" }
+      }));
+      const cacheKey = `${diagnosisIndex}.${medicineIndex}`;
+      drugSearchCache.set(cacheKey, items);
+      resultsContainer.innerHTML = items.map((item, index) =>
+        `<button class="search-option" type="button" data-drug-result="${cacheKey}.${index}">
+          <strong>${esc(item.name)}</strong>
+          ${item.strength ? `<span>${esc(item.strength)}</span>` : ""}
+          ${item.rxcui ? `<small>RxCUI: ${esc(item.rxcui)}</small>` : ""}
+          <small>Источник: NLM RxTerms/RxNav · проверено ${esc(item.source.checkedAt)}</small>
+        </button>`).join("");
+    } catch (error) {
+      resultsContainer.innerHTML = `<div class="search-status search-unavailable">Поиск лекарств временно недоступен. Можно продолжить ручной ввод. Данные не сохраняются из недоступного справочника.</div>`;
+    }
+  }
+
+  async function fetchMedicineDetails(rxcui, diagnosisIndex, medicineIndex) {
+    if (!rxcui) return;
+    try {
+      const response = await fetch(`https://rxnav.nlm.nih.gov/REST/rxcui/${encodeURIComponent(rxcui)}/related.json?tty=IN+SCD+SBD+DF`);
+      if (!response.ok) return;
+      const payload = await response.json();
+      const groups = payload?.allRelatedGroup?.conceptGroup || [];
+      const ingredientGroup = groups.find((group) => group.tty === "IN");
+      const formGroup = groups.find((group) => group.tty === "DF");
+      const ingredient = ingredientGroup?.conceptProperties?.[0]?.name;
+      const form = formGroup?.conceptProperties?.[0]?.name;
+      const medicine = state.diagnoses[diagnosisIndex]?.medicines[medicineIndex];
+      if (!medicine) return;
+      if (ingredient) medicine.ingredient = ingredient;
+      if (ingredient) medicine.genericName = ingredient;
+      if (form) medicine.form = form;
+      persist();
+      const sourceContainer = byId(`medicine-source-${diagnosisIndex}-${medicineIndex}`);
+      if (sourceContainer) sourceContainer.outerHTML = medicineSourceMarkup(medicine, diagnosisIndex, medicineIndex);
+    } catch (error) {
+      // Selection remains usable from RxTerms even if RxNav detail lookup fails.
+    }
+  }
+
   function renderMedical() {
     return `<p class="eyebrow">ВАША ИНФОРМАЦИЯ</p><h1>Медицинские сведения</h1>
       <p class="intro">Заполняйте только то, чем хотите поделиться с собой. Диагнозы указывайте только если они установлены врачом.</p>
+      <div class="callout warning">Поиск справочника помогает найти формулировку записи. Он не устанавливает диагноз и не подтверждает состояние пользователя.</div>
       <div class="section-heading"><div><h2>Диагнозы, установленные врачами</h2><p class="hint">Не указывайте здесь симптомы как диагноз.</p></div></div>
       <div class="record-list" id="diagnosis-list">${state.diagnoses.map((diagnosis, diagnosisIndex) => `<article class="diagnosis-editor">
         <div class="record-editor-head"><strong class="diagnosis-label">ДИАГНОЗ № ${diagnosisIndex + 1}</strong>${state.diagnoses.length > 1 ? `<button class="button button-remove" type="button" data-remove-diagnosis="${diagnosisIndex}" aria-label="Удалить диагноз ${diagnosisIndex + 1}">Удалить диагноз</button>` : ""}</div>
-        <div class="field"><label for="diagnosis-${diagnosisIndex}">Название диагноза</label><input id="diagnosis-${diagnosisIndex}" type="text" maxlength="1000" data-diagnosis="${diagnosisIndex}" ${valueAttr(diagnosis.name)}></div>
+        <div class="field"><label for="diagnosis-${diagnosisIndex}">Поиск диагноза или ввод жалобы</label><input id="diagnosis-${diagnosisIndex}" type="search" maxlength="1000" autocomplete="off" data-diagnosis="${diagnosisIndex}" data-diagnosis-search="${diagnosisIndex}" ${valueAttr(diagnosis.name)} aria-describedby="diagnosis-help-${diagnosisIndex}"><small id="diagnosis-help-${diagnosisIndex}">По мере ввода будут предложены записи МКБ-11. Варианты можно пропустить и оставить описание вручную.</small></div>
+        <div class="search-results icd-results" id="icd-results-${diagnosisIndex}" aria-live="polite"></div>
+        ${diagnosisSourceMarkup(diagnosis, diagnosisIndex)}
+        <div class="field"><label for="diagnosis-status-${diagnosisIndex}">Статус записи</label><select id="diagnosis-status-${diagnosisIndex}" data-diagnosis-status="${diagnosisIndex}">
+          <option value="doctor" ${diagnosis.status === "doctor" ? "selected" : ""}>Диагноз, установленный врачом</option>
+          <option value="symptom" ${diagnosis.status === "symptom" ? "selected" : ""}>Жалоба или симптом</option>
+          <option value="unclassified" ${diagnosis.status === "unclassified" ? "selected" : ""}>Пользовательское описание, не классифицированное справочником</option>
+        </select></div>
         <h3 class="medicine-heading">Принимаемые лекарства</h3>
         <div class="record-list medicine-list">${diagnosis.medicines.length ? diagnosis.medicines.map((medicine, medicineIndex) =>
           `<div class="record-editor medicine-editor">
             <div class="record-editor-head"><strong>Препарат ${medicineIndex + 1}</strong><button class="button button-remove" type="button" data-remove-medicine="${diagnosisIndex}.${medicineIndex}" aria-label="Удалить препарат ${medicineIndex + 1} у диагноза ${diagnosisIndex + 1}">Удалить лекарство</button></div>
             <div class="form-grid">
-              ${medicineField(diagnosisIndex, medicineIndex, "name", "Название препарата", medicine.name)}
+              <div class="field full"><label for="medicine-${diagnosisIndex}-${medicineIndex}-name">Поиск препарата</label><input id="medicine-${diagnosisIndex}-${medicineIndex}-name" type="search" maxlength="200" autocomplete="off" data-medicine="${diagnosisIndex}.${medicineIndex}.name" data-medicine-search="${diagnosisIndex}.${medicineIndex}" ${valueAttr(medicine.name)}><div class="search-results" id="medicine-results-${diagnosisIndex}-${medicineIndex}" aria-live="polite"></div><small>Поиск по торговому названию или МНН через RxTerms/RxNav. Ручной ввод сохраняется, если совпадение не найдено.</small></div>
+              ${medicineSourceMarkup(medicine, diagnosisIndex, medicineIndex)}
               ${medicineField(diagnosisIndex, medicineIndex, "dose", "Дозировка", medicine.dose)}
               ${medicineField(diagnosisIndex, medicineIndex, "frequency", "Кратность приёма", medicine.frequency)}
               ${medicineField(diagnosisIndex, medicineIndex, "reason", "Причина назначения", medicine.reason)}
@@ -291,9 +497,12 @@
       <div class="summary-grid">
         <div class="summary-item full"><strong>Диагнозы и связанные лекарства</strong><span>${diagnoses.length ? diagnoses.map((diagnosis, index) => {
           const medicines = diagnosis.medicines.filter((medicine) => Object.values(medicine).some(Boolean));
-          return `<strong>ДИАГНОЗ № ${index + 1}: ${esc(diagnosis.name || "Название не указано")}</strong><br>${medicines.length ? medicines.map((medicine) => [
+          const status = ({ doctor: "Диагноз, установленный врачом", symptom: "Жалоба или симптом", unclassified: "Пользовательское описание, не классифицированное справочником" })[diagnosis.status] || "Пользовательское описание";
+          return `<strong>ДИАГНОЗ № ${index + 1}: ${esc(diagnosis.name || "Название не указано")}</strong><br><strong>Статус:</strong> ${status}${diagnosis.entryType ? `<br><strong>Тип справочной записи:</strong> ${esc(({ symptom: "симптом или жалоба", complaint: "жалоба", disease: "запись заболевания", diagnosis: "запись диагноза", unclassified: "не уточнён" })[diagnosis.entryType] || "не уточнён")}` : ""}${diagnosis.code ? `<br><strong>МКБ-11:</strong> ${esc(diagnosis.code)}` : ""}${diagnosis.source ? `<br><strong>Источник:</strong> ${esc(diagnosis.source.name)}${diagnosis.source.checkedAt ? `, проверено ${esc(diagnosis.source.checkedAt)}` : ""}` : ""}<br>${medicines.length ? medicines.map((medicine) => [
             ["Название", medicine.name], ["Дозировка", medicine.dose], ["Кратность", medicine.frequency],
-            ["Причина назначения", medicine.reason], ["Дата начала", medicine.startDate], ["Продолжительность", medicine.duration]
+            ["Причина назначения", medicine.reason], ["Дата начала", medicine.startDate], ["Продолжительность", medicine.duration],
+            ["RxCUI", medicine.rxcui], ["МНН / действующее вещество", medicine.genericName || medicine.ingredient],
+            ["Справочник", medicine.source ? `${medicine.source.name}${medicine.source.checkedAt ? `, проверено ${medicine.source.checkedAt}` : ""}` : ""]
           ].filter(([, value]) => value).map(([label, value]) => `${label}: ${esc(value)}`).join("<br>")).join("<br><br>") : "Лекарства не указаны"}`;
         }).join("<br><br>") : "Не указаны"}</span></div>
         <div class="summary-item"><strong>Аллергии</strong><span>${printableValue(state.medical.allergies)}</span></div>
@@ -325,18 +534,41 @@
       state[group][key] = target.value;
     } else if (target.matches("[data-diagnosis]")) {
       const diagnosisIndex = Number(target.dataset.diagnosis);
-      if (state.diagnoses[diagnosisIndex]) state.diagnoses[diagnosisIndex].name = target.value;
+      if (state.diagnoses[diagnosisIndex]) {
+        const diagnosis = state.diagnoses[diagnosisIndex];
+        if (diagnosis.code && target.value !== diagnosis.name) {
+          diagnosis.code = "";
+          diagnosis.entryType = "unclassified";
+          diagnosis.source = null;
+          diagnosis.originalName = "";
+          diagnosis.foundationUri = "";
+          diagnosis.linearizationUri = "";
+        }
+        diagnosis.name = target.value;
+        if (!diagnosis.code) diagnosis.status = "unclassified";
+      }
     } else if (target.matches("[data-medicine]")) {
       const [diagnosisIndex, medicineIndex, key] = target.dataset.medicine.split(".");
       const medicine = state.diagnoses[Number(diagnosisIndex)]?.medicines[Number(medicineIndex)];
-      if (medicine && key) medicine[key] = target.value;
+      if (medicine && key) {
+        medicine[key] = target.value;
+        if (key === "name" && target.value !== (medicine.tradeName || "")) {
+          medicine.tradeName = "";
+          medicine.ingredient = "";
+          medicine.genericName = "";
+          medicine.form = "";
+          medicine.strength = "";
+          medicine.rxcui = "";
+          medicine.source = null;
+        }
+      }
     }
     persist();
   }
 
   function stateForFile() {
     const copy = JSON.parse(JSON.stringify(state));
-    copy.version = 2;
+    copy.version = 3;
     return JSON.stringify(copy).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026");
   }
 
@@ -372,9 +604,12 @@ ${standaloneSummary()}
       <strong>Талия:</strong> ${p.waist ? `${esc(p.waist)} см` : "Не указана"}<br><strong>Активность:</strong> ${esc(({ low: "Низкая", moderate: "Умеренная", high: "Высокая" })[p.activity] || "Не указана")}</div>
       <h2>Диагнозы и связанные лекарства</h2>${list(state.diagnoses.filter((diagnosis) => diagnosis.name || diagnosis.medicines.some((medicine) => Object.values(medicine).some(Boolean))), (diagnosis, diagnosisIndex) => {
         const medicines = diagnosis.medicines.filter((medicine) => Object.values(medicine).some(Boolean));
-        return `<strong>ДИАГНОЗ № ${diagnosisIndex + 1}: ${esc(diagnosis.name || "Название не указано")}</strong><br>${medicines.length ? medicines.map((medicine) => [
+        const status = ({ doctor: "Диагноз, установленный врачом", symptom: "Жалоба или симптом", unclassified: "Пользовательское описание, не классифицированное справочником" })[diagnosis.status] || "Пользовательское описание";
+        return `<strong>ДИАГНОЗ № ${diagnosisIndex + 1}: ${esc(diagnosis.name || "Название не указано")}</strong><br><strong>Статус:</strong> ${status}${diagnosis.entryType ? `<br><strong>Тип справочной записи:</strong> ${esc(({ symptom: "симптом или жалоба", complaint: "жалоба", disease: "запись заболевания", diagnosis: "запись диагноза", unclassified: "не уточнён" })[diagnosis.entryType] || "не уточнён")}` : ""}${diagnosis.code ? `<br><strong>МКБ-11:</strong> ${esc(diagnosis.code)}` : ""}${diagnosis.source ? `<br><strong>Источник:</strong> ${esc(diagnosis.source.name)}${diagnosis.source.checkedAt ? `, проверено ${esc(diagnosis.source.checkedAt)}` : ""}` : ""}<br>${medicines.length ? medicines.map((medicine) => [
           ["Название препарата", medicine.name], ["Дозировка", medicine.dose], ["Кратность приёма", medicine.frequency],
-          ["Причина назначения", medicine.reason], ["Дата начала", medicine.startDate], ["Продолжительность", medicine.duration]
+          ["Причина назначения", medicine.reason], ["Дата начала", medicine.startDate], ["Продолжительность", medicine.duration],
+          ["RxCUI", medicine.rxcui], ["МНН / действующее вещество", medicine.genericName || medicine.ingredient],
+          ["Справочник", medicine.source ? `${medicine.source.name}${medicine.source.checkedAt ? `, проверено ${medicine.source.checkedAt}` : ""}` : ""]
         ].filter(([, value]) => value).map(([label, value]) => `<strong>${label}:</strong> ${esc(value)}`).join("<br>")).join("<br><br>") : "Лекарства не указаны."}`;
       }, "Не указаны.")}
       <h2>Дополнительные сведения</h2><div class="item"><strong>Аллергии:</strong> ${printableValue(state.medical.allergies)}<br><strong>Непереносимость:</strong> ${printableValue(state.medical.intolerances)}<br><strong>Ограничения:</strong> ${printableValue(state.medical.restrictions)}</div>
@@ -440,14 +675,70 @@ ${standaloneSummary()}
   });
   document.addEventListener("change", (event) => {
     if (event.target.matches("[data-path], [data-diagnosis], [data-medicine]")) syncControl(event.target);
+    if (event.target.matches("[data-diagnosis-status]")) {
+      const diagnosisIndex = Number(event.target.dataset.diagnosisStatus);
+      if (state.diagnoses[diagnosisIndex]) state.diagnoses[diagnosisIndex].status = ["doctor", "symptom", "unclassified"].includes(event.target.value) ? event.target.value : "unclassified";
+      persist();
+    }
   });
   document.addEventListener("click", (event) => {
     const target = event.target.closest("button");
     if (!target) return;
     if (target.dataset.goStep !== undefined) { navigate(Number(target.dataset.goStep)); return; }
-    if (target.id === "add-diagnosis") { state.diagnoses.push({ name: "", medicines: [] }); persist(); render(); return; }
-    if (target.dataset.removeDiagnosis !== undefined) { state.diagnoses.splice(Number(target.dataset.removeDiagnosis), 1); if (!state.diagnoses.length) state.diagnoses.push({ name: "", medicines: [] }); persist(); render(); return; }
-    if (target.dataset.addMedicine !== undefined) { const diagnosis = state.diagnoses[Number(target.dataset.addMedicine)]; if (diagnosis) diagnosis.medicines.push({ name: "", dose: "", frequency: "", reason: "", startDate: "", duration: "" }); persist(); render(); return; }
+    if (target.dataset.icdResult !== undefined) {
+      const [diagnosisIndex, itemIndex] = target.dataset.icdResult.split(".").map(Number);
+      const item = icdSearchCache.get(String(diagnosisIndex))?.[itemIndex];
+      const diagnosis = state.diagnoses[diagnosisIndex];
+      if (!item || !diagnosis) return;
+      diagnosis.name = item.name;
+      diagnosis.originalName = item.originalName;
+      diagnosis.code = item.code;
+      diagnosis.entryType = item.entryType;
+      diagnosis.foundationUri = item.foundationUri;
+      diagnosis.linearizationUri = item.linearizationUri;
+      diagnosis.status = "unclassified";
+      diagnosis.source = {
+        name: "МКБ-11 — Всемирная организация здравоохранения",
+        url: item.code ? `https://icd.who.int/browse11/l-m/en#/http://id.who.int/icd/release/11/2026-01/mms/${encodeURIComponent(item.code)}` : "https://icd.who.int/",
+        checkedAt: new Date().toISOString().slice(0, 10),
+        version: "2026-01 developer API"
+      };
+      persist();
+      const input = byId(`diagnosis-${diagnosisIndex}`);
+      if (input) input.value = item.name;
+      const sourceContainer = byId(`diagnosis-source-${diagnosisIndex}`);
+      if (sourceContainer) sourceContainer.outerHTML = diagnosisSourceMarkup(diagnosis, diagnosisIndex);
+      const statusSelect = byId(`diagnosis-status-${diagnosisIndex}`);
+      if (statusSelect) statusSelect.value = "unclassified";
+      const resultsContainer = byId(`icd-results-${diagnosisIndex}`);
+      if (resultsContainer) resultsContainer.innerHTML = `<div class="search-status">Выбранная запись сохранена как неуточнённая. Статус можно изменить самостоятельно.</div>`;
+      return;
+    }
+    if (target.dataset.drugResult !== undefined) {
+      const [diagnosisIndex, medicineIndex, itemIndex] = target.dataset.drugResult.split(".").map(Number);
+      const items = drugSearchCache.get(`${diagnosisIndex}.${medicineIndex}`);
+      const item = items && items[itemIndex];
+      const medicine = state.diagnoses[diagnosisIndex]?.medicines[medicineIndex];
+      if (!item || !medicine) return;
+      medicine.name = item.name;
+      medicine.tradeName = item.name;
+      medicine.rxcui = item.rxcui;
+      medicine.strength = item.strength;
+      medicine.form = "";
+      medicine.source = item.source;
+      persist();
+      const input = byId(`medicine-${diagnosisIndex}-${medicineIndex}-name`);
+      if (input) input.value = item.name;
+      const sourceContainer = byId(`medicine-source-${diagnosisIndex}-${medicineIndex}`);
+      if (sourceContainer) sourceContainer.outerHTML = medicineSourceMarkup(medicine, diagnosisIndex, medicineIndex);
+      const resultsContainer = byId(`medicine-results-${diagnosisIndex}-${medicineIndex}`);
+      if (resultsContainer) resultsContainer.innerHTML = `<div class="search-status">Выбранное совпадение сохранено. Проверьте торговое название и дозировку формы в справочнике.</div>`;
+      fetchMedicineDetails(item.rxcui, diagnosisIndex, medicineIndex);
+      return;
+    }
+    if (target.id === "add-diagnosis") { state.diagnoses.push({ name: "", code: "", status: "unclassified", entryType: "unclassified", source: null, originalName: "", foundationUri: "", linearizationUri: "", medicines: [] }); persist(); render(); return; }
+    if (target.dataset.removeDiagnosis !== undefined) { state.diagnoses.splice(Number(target.dataset.removeDiagnosis), 1); if (!state.diagnoses.length) state.diagnoses.push({ name: "", code: "", status: "unclassified", entryType: "unclassified", source: null, originalName: "", foundationUri: "", linearizationUri: "", medicines: [] }); persist(); render(); return; }
+    if (target.dataset.addMedicine !== undefined) { const diagnosis = state.diagnoses[Number(target.dataset.addMedicine)]; if (diagnosis) diagnosis.medicines.push({ name: "", dose: "", frequency: "", reason: "", startDate: "", duration: "", tradeName: "", ingredient: "", genericName: "", form: "", strength: "", rxcui: "", source: null }); persist(); render(); return; }
     if (target.dataset.removeMedicine !== undefined) { const [diagnosisIndex, medicineIndex] = target.dataset.removeMedicine.split(".").map(Number); if (state.diagnoses[diagnosisIndex]) state.diagnoses[diagnosisIndex].medicines.splice(medicineIndex, 1); persist(); render(); return; }
     if (target.id === "add-product") { addProduct(); return; }
     if (target.dataset.removeProduct !== undefined) { state.checkedProducts.splice(Number(target.dataset.removeProduct), 1); persist(); render(); return; }

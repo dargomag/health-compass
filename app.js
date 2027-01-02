@@ -2,7 +2,7 @@
   "use strict";
 
   const STORAGE_KEY = "health-compass-profile-v1";
-  const steps = ["Основные параметры", "Медицинские сведения", "Продукты", "Активность", "Медицинский паспорт"];
+  const steps = ["Основные параметры", "Сведения о здоровье", "Продукты", "Активность", "Паспорт здоровья"];
   const emptyState = () => ({
     version: 4,
     currentStep: 0,
@@ -369,14 +369,14 @@
   }
 
   function renderMedical() {
-    return `<p class="eyebrow">ВАША ИНФОРМАЦИЯ</p><h1>Медицинские сведения</h1>
+    return `<p class="eyebrow">ВАША ИНФОРМАЦИЯ</p><h1>Сведения о здоровье</h1>
       <p class="intro">Заполняйте только то, чем хотите поделиться с собой. Диагнозы указывайте только если они установлены врачом.</p>
       <section class="voice-panel" aria-labelledby="voice-heading">
         <div class="voice-panel-head">
           <div><h2 id="voice-heading">Голосовой ввод</h2><p class="hint">Подойдёт для заполнения по фразе целиком. Результат сначала появится для проверки.</p></div>
           <button class="button button-secondary" id="voice-start" type="button">🎙 Начать запись</button>
         </div>
-        <p class="voice-privacy">Запись начинается только после нажатия «Начать запись» и разрешения микрофона. Браузер или его сервис распознавания может обработать речь вне сайта; КЗ не получает медицинские данные на свой сервер.</p>
+        <p class="voice-privacy">Запись начинается только после нажатия «Начать запись» и разрешения микрофона. Браузер или его сервис распознавания может обработать речь вне сайта; КЗ не получает данные о здоровье на свой сервер.</p>
         <label class="field" for="voice-review">Распознанная фраза для проверки</label>
         <textarea id="voice-review" maxlength="3000" placeholder="Произнесите или вставьте текст для предварительного разбора"></textarea>
         <div class="voice-actions"><button class="button button-secondary" id="voice-preview" type="button">Показать для проверки</button><button class="button button-primary" id="voice-confirm" type="button" disabled>Подтвердить и сохранить</button></div>
@@ -410,7 +410,7 @@
         <button class="button button-add" type="button" data-add-medicine="${diagnosisIndex}">＋ Добавить лекарство</button>
       </article>`).join("")}</div>
       <button class="button button-add" id="add-diagnosis" type="button">＋ Добавить диагноз</button>
-      <h2>Дополнительные медицинские сведения</h2>
+      <h2>Дополнительные сведения о здоровье</h2>
       <div class="form-grid">
         ${textareaField("medical.allergies", "Аллергии", state.medical.allergies)}
         ${textareaField("medical.intolerances", "Непереносимость препаратов и продуктов", state.medical.intolerances)}
@@ -429,7 +429,7 @@
   function productCards() {
     if (!state.checkedProducts.length) return `<div class="muted-empty">Пока нет записей. Здесь будут отображаться продукты и результаты их проверки, если такая функция появится в будущей версии.</div>`;
     return state.checkedProducts.map((item, index) => `<article class="record-card"><div class="record-editor-head"><h3>${esc(item.name || "Продукт без названия")}</h3><button class="button button-remove" type="button" data-remove-product="${index}">Удалить</button></div>
-      <p><strong>Причина употребления:</strong> ${esc(item.reason || "Не указана")}</p><div class="check-result">Демонстрация: медицинская проверка не выполнялась. Запись сохранена только в вашем профиле.</div></article>`).join("");
+      <p><strong>Причина употребления:</strong> ${esc(item.reason || "Не указана")}</p><div class="check-result">Демонстрация: проверка не выполнялась. Запись сохранена только в вашем профиле.</div></article>`).join("");
   }
   function nutritionRecommendationsMarkup() {
     return `${referencesCompactMarkup()}
@@ -447,7 +447,7 @@
   }
   function renderProducts() {
     return `<p class="eyebrow">ПИТАНИЕ</p><h1>Рекомендуемые продукты</h1>
-      <p class="intro">Этот раздел подготовлен для будущих персональных рекомендаций. Сейчас сервис не подбирает продукты и не выполняет медицинскую проверку.</p>
+      <p class="intro">Этот раздел подготовлен для будущих персональных рекомендаций. Сейчас сервис не подбирает продукты и не выполняет проверку.</p>
       <section class="doctor-nutrition">
         <div class="field"><label for="doctor-nutrition">Диета и продукты, назначенные врачом</label><textarea id="doctor-nutrition" maxlength="3000" data-path="doctorNutrition" placeholder="Например: назначена диета № 10; или напишите «Нет»">${esc(state.doctorNutrition)}</textarea><small>Заполните поле или напишите «Нет». До этого рекомендации КЗ ниже не отображаются.</small></div>
       </section>
@@ -479,27 +479,27 @@
 
   function exerciseCards() {
     if (!state.checkedExercises.length) return `<div class="muted-empty">Упражнения не добавлены. Проверка в этой демонстрационной версии не проводится.</div>`;
-    return state.checkedExercises.map((item, index) => `<article class="record-card"><div class="record-editor-head"><h3>${esc(item.name || "Упражнение без названия")}</h3><button class="button button-remove" type="button" data-remove-exercise="${index}">Удалить</button></div><div class="check-result">Демонстрация: медицинская проверка не выполнялась. Запись сохранена только в вашем профиле.</div></article>`).join("");
+    return state.checkedExercises.map((item, index) => `<article class="record-card"><div class="record-editor-head"><h3>${esc(item.name || "Упражнение без названия")}</h3><button class="button button-remove" type="button" data-remove-exercise="${index}">Удалить</button></div><div class="check-result">Демонстрация: проверка не выполнялась. Запись сохранена только в вашем профиле.</div></article>`).join("");
   }
   function renderActivity() {
     return `<p class="eyebrow">ДВИЖЕНИЕ</p><h1>Физическая активность и упражнения</h1>
-      <p class="intro">Раздел для будущих персональных рекомендаций по активности и упражнениям с учётом ограничений. Сейчас рекомендации и медицинская проверка не выполняются.</p>
+      <p class="intro">Раздел для будущих персональных рекомендаций по активности и упражнениям с учётом ограничений. Сейчас рекомендации и проверка не выполняются.</p>
       ${referencesCompactMarkup()}
       <div class="recommendation-card"><p class="eyebrow">БУДУЩИЕ РЕКОМЕНДАЦИИ</p><h3>Персональная программа пока не формируется</h3><p>Будущий раздел сможет содержать виды активности, упражнения и ЛФК, инструкции, интенсивность и продолжительность, противопоказания, безопасные альтернативы и источники.</p></div>
-      <h2>Проверить упражнение</h2><p class="hint">Добавьте названия упражнений, чтобы сохранить список. Проверка сейчас не имитирует медицинскую оценку.</p>
+      <h2>Проверить упражнение</h2><p class="hint">Добавьте названия упражнений, чтобы сохранить список. Проверка сейчас не оценивает безопасность упражнений.</p>
       <div class="field"><label for="new-exercise">Название упражнения</label><input id="new-exercise" type="text" maxlength="200" placeholder="Например, название упражнения"></div>
       <button class="button button-add" id="add-exercise" type="button">＋ Добавить упражнение</button>
       <div class="record-list" id="exercise-list">${exerciseCards()}</div>
       <button class="button button-secondary" id="check-exercises" type="button">Проверить</button><div id="exercise-check-result" aria-live="polite"></div>
       <h2>Справочники и источники</h2>${referencesMarkup()}
-      <p class="hint">Классификаторы и клинические рекомендации следует выбирать и проверять при разработке медицинской функции; демонстрация не оценивает безопасность упражнений.</p>`;
+      <p class="hint">Классификаторы и клинические рекомендации следует выбирать и проверять при разработке функции рекомендаций; демонстрация не оценивает безопасность упражнений.</p>`;
   }
 
   function printableValue(value) { return value ? esc(value).replace(/\n/g, "<br>") : "Не указано"; }
   function renderSummary() {
     const p = state.personal;
     const diagnoses = state.diagnoses.filter((item) => item.name || item.medicines.some((medicine) => Object.values(medicine).some(Boolean)));
-    return `<p class="eyebrow">УНИВЕРСАЛЬНЫЙ МЕДИЦИНСКИЙ ПАСПОРТ</p><h1>Медицинский паспорт</h1>
+    return `<p class="eyebrow">КОМПАС ЗДОРОВЬЯ</p><h1>Паспорт здоровья</h1>
       <p class="print-date">Дата формирования: ${esc(new Date().toLocaleDateString("ru-RU"))}</p>
       <p class="intro">Краткая сводка состояния здоровья и подробные сведения для любого врача.</p>
       <button class="button button-secondary screen-only" id="print-passport" type="button" onclick="window.print()">🖨 Распечатать паспорт</button>
@@ -605,9 +605,9 @@
     const date = new Date().toLocaleDateString("ru-RU");
     const encoded = stateForFile();
     const standalone = `<!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Компас здоровья (КЗ) — медицинский паспорт</title>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Компас здоровья (КЗ) — Паспорт здоровья</title>
 <style>body{font:16px/1.6 system-ui,sans-serif;max-width:850px;margin:2rem auto;padding:0 1rem;color:#19352f}h1,h2{line-height:1.2}h1{font-size:2rem}h2{margin-top:2rem}p,li{overflow-wrap:anywhere}.notice{padding:1rem;background:#fff6e5;border-left:4px solid #dda53e}.item{padding:.8rem;border:1px solid #dce8e2;border-radius:8px;margin:.6rem 0}.muted{color:#687d77}.print-summary{padding:.8rem 1rem;border:1px solid #dce8e2;border-radius:10px;background:#f5f9f7}@media print{body{margin:0;max-width:none;font-size:11pt}.item{break-inside:avoid}.notice{print-color-adjust:exact}}@media(max-width:600px){body{margin:1rem auto}}</style></head>
-<body><main><h1>Компас здоровья (КЗ) — универсальный медицинский паспорт</h1><p class="muted">Сохранено ${esc(date)}. Файл можно читать без интернета или загрузить на сайте для восстановления данных и этапа.</p>
+<body><main><h1>Компас здоровья (КЗ) — Паспорт здоровья</h1><p class="muted">Сохранено ${esc(date)}. Файл можно читать без интернета или загрузить на сайте для восстановления данных и этапа.</p>
 <div class="notice">Документ содержит сведения, введённые пользователем. Он не является медицинской рекомендацией и не выполняет диагностику.</div>
 ${standaloneSummary()}
 <h2>Справочные источники</h2>${referencesMarkup()}
@@ -893,10 +893,10 @@ ${standaloneSummary()}
     if (target.dataset.removeMedicine !== undefined) { const [diagnosisIndex, medicineIndex] = target.dataset.removeMedicine.split(".").map(Number); if (state.diagnoses[diagnosisIndex]) state.diagnoses[diagnosisIndex].medicines.splice(medicineIndex, 1); persist(); render(); return; }
     if (target.id === "add-product") { addProduct(); return; }
     if (target.dataset.removeProduct !== undefined) { state.checkedProducts.splice(Number(target.dataset.removeProduct), 1); persist(); render(); return; }
-    if (target.id === "check-products") { byId("product-check-result").innerHTML = `<div class="check-result">В демонстрационной версии медицинская проверка не выполняется. Никакие выводы о безопасности продукта не сделаны.</div>`; return; }
+    if (target.id === "check-products") { byId("product-check-result").innerHTML = `<div class="check-result">В демонстрационной версии проверка не выполняется. Никакие выводы о безопасности продукта не сделаны.</div>`; return; }
     if (target.id === "add-exercise") { addExercise(); return; }
     if (target.dataset.removeExercise !== undefined) { state.checkedExercises.splice(Number(target.dataset.removeExercise), 1); persist(); render(); return; }
-    if (target.id === "check-exercises") { byId("exercise-check-result").innerHTML = `<div class="check-result">В демонстрационной версии медицинская проверка не выполняется. Никакие выводы о безопасности упражнения не сделаны.</div>`; return; }
+    if (target.id === "check-exercises") { byId("exercise-check-result").innerHTML = `<div class="check-result">В демонстрационной версии проверка не выполняется. Никакие выводы о безопасности упражнения не сделаны.</div>`; return; }
     if (target.id === "save-recommendations") { downloadHtml(); return; }
   });
   byId("back-button").addEventListener("click", () => navigate(state.currentStep - 1));

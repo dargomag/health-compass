@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f8f6">
+  <meta name="description" content="Health Compass — локальный прототип для сохранения личного профиля здоровья.">
+  <title>Health Compass — ваш персональный ЗОЖ-компас</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Перейти к содержимому</a>
+  <header class="site-header">
+    <a class="brand" href="#main" aria-label="Health Compass — начало">
+      <span class="brand-mark" aria-hidden="true">＋</span>
+      <span><strong>Health Compass</strong><small>Ваш персональный ЗОЖ-компас</small></span>
+    </a>
+    <div class="header-actions">
+      <button class="button button-quiet" id="export-profile" type="button">Сохранить профиль</button>
+      <button class="button button-quiet" id="clear-profile" type="button">Очистить данные</button>
+    </div>
+  </header>
+
+  <main id="main" class="layout">
+    <aside class="step-panel" aria-label="Этапы">
+      <p class="eyebrow">ВАШ МАРШРУТ</p>
+      <nav id="step-navigation" aria-label="Навигация по этапам"></nav>
+      <div class="privacy-note">
+        <span class="privacy-icon" aria-hidden="true">●</span>
+        <p><strong>Данные остаются у вас</strong><br>Профиль сохраняется только в этом браузере и не отправляется на сервер.</p>
+      </div>
+    </aside>
+    <section class="content-panel">
+      <div class="progress-row">
+        <span id="step-count"></span>
+        <span id="progress-label"></span>
+      </div>
+      <div class="progress-track" aria-hidden="true"><div id="progress-bar"></div></div>
+      <div id="page-content" tabindex="-1"></div>
+      <div class="form-error" id="form-error" role="alert" hidden></div>
+      <div class="page-actions">
+        <button class="button button-secondary" id="back-button" type="button">← Назад</button>
+        <button class="button button-primary" id="next-button" type="button">Продолжить →</button>
+      </div>
+      <p class="local-note">Прототип для самостоятельного заполнения. Он не ставит диагнозы и не заменяет консультацию врача.</p>
+    </section>
+  </main>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

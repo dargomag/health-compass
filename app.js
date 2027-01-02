@@ -4,11 +4,10 @@
   const STORAGE_KEY = "health-compass-profile-v1";
   const steps = ["Основные параметры", "Медицинские сведения", "Продукты", "Активность", "Мои рекомендации"];
   const emptyState = () => ({
-    version: 1,
+    version: 2,
     currentStep: 0,
     personal: { birthDate: "", age: "", sex: "", height: "", weight: "", waist: "", activity: "" },
-    diagnoses: [""],
-    medicines: [],
+    diagnoses: [{ name: "", medicines: [] }],
     medical: { allergies: "", intolerances: "", restrictions: "" },
     checkedProducts: [],
     checkedExercises: []
@@ -43,26 +42,43 @@
     return typeof value === "string" && value.length <= maxLength ? value : "";
   }
 
+  function normalizeMedicine(item) {
+    return {
+      name: safeString(item && item.name, 200),
+      dose: safeString(item && item.dose, 200),
+      frequency: safeString(item && item.frequency, 200),
+      reason: safeString(item && item.reason, 500),
+      startDate: safeString(item && item.startDate, 10),
+      duration: safeString(item && item.duration, 200)
+    };
+  }
+
   function normalizeImported(input) {
-    if (!input || typeof input !== "object" || input.version !== 1) throw new Error("Формат файла не поддерживается.");
+    if (!input || typeof input !== "object" || ![1, 2].includes(input.version)) throw new Error("Формат файла не поддерживается.");
     const result = emptyState();
     const personal = input.personal && typeof input.personal === "object" ? input.personal : {};
     result.personal = {
       birthDate: safeString(personal.birthDate, 10),
       age: safeString(String(personal.age == null ? "" : personal.age), 3),
-      sex: safeString(personal.sex, 40),
+      sex: ["male", "female"].includes(personal.sex) ? personal.sex : "",
       height: safeString(String(personal.height == null ? "" : personal.height), 6),
       weight: safeString(String(personal.weight == null ? "" : personal.weight), 6),
       waist: safeString(String(personal.waist == null ? "" : personal.waist), 6),
       activity: ["low", "moderate", "high"].includes(personal.activity) ? personal.activity : ""
     };
-    if (Array.isArray(input.diagnoses)) result.diagnoses = input.diagnoses.slice(0, 100).map((item) => safeString(item, 1000));
-    if (!result.diagnoses.length) result.diagnoses = [""];
-    if (Array.isArray(input.medicines)) result.medicines = input.medicines.slice(0, 100).map((item) => ({
-      name: safeString(item && item.name, 200), dose: safeString(item && item.dose, 200),
-      frequency: safeString(item && item.frequency, 200), reason: safeString(item && item.reason, 500),
-      startDate: safeString(item && item.startDate, 10), duration: safeString(item && item.duration, 200)
-    }));
+    if (Array.isArray(input.diagnoses) && input.diagnoses.length) {
+      result.diagnoses = input.diagnoses.slice(0, 100).map((item) => {
+        if (typeof item === "string") return { name: safeString(item, 1000), medicines: [] };
+        const medicines = Array.isArray(item && item.medicines)
+          ? item.medicines.slice(0, 100).map(normalizeMedicine)
+          : [];
+        return { name: safeString(item && item.name, 1000), medicines };
+      });
+    }
+    if (Array.isArray(input.medicines) && input.medicines.length) {
+      const legacyMedicines = input.medicines.slice(0, 100).map(normalizeMedicine);
+      if (legacyMedicines.length) result.diagnoses[0].medicines = legacyMedicines;
+    }
     const medical = input.medical && typeof input.medical === "object" ? input.medical : {};
     result.medical = {
       allergies: safeString(medical.allergies, 3000),
@@ -83,7 +99,10 @@
   function restoreStored() {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) state = normalizeImported(JSON.parse(saved));
+      if (saved) {
+        state = normalizeImported(JSON.parse(saved));
+        persist();
+      }
     } catch (error) {
       state = emptyState();
       toast("Сохранённые данные прочитать не удалось. Создан пустой профиль.");
@@ -116,21 +135,24 @@
       <h1>Ваш персональный ЗОЖ-компас</h1>
       <p class="intro">Заполните профиль, чтобы собрать важную информацию о здоровье в одном месте. Все данные вводите только вы.</p>
       <div class="callout">«Помни! Что полезно для одного, может быть вредно для другого. Пользуйтесь данными доказательной медицины!»</div>
-      <h2>Что влияет на здоровье</h2>
-      <div class="factor-grid">
-        <article class="info-card"><h3>Образ жизни</h3><p>Питание, движение, сон, привычки и повседневный распорядок.</p></article>
-        <article class="info-card"><h3>Наследственность</h3><p>Особенности, связанные с семейной историей и генетикой.</p></article>
-        <article class="info-card"><h3>Окружающая среда</h3><p>Условия дома и работы, воздух, вода и социальная среда.</p></article>
-        <article class="info-card"><h3>Медицинское обеспечение</h3><p>Доступность медицинской помощи и профилактических услуг.</p></article>
-      </div>
-      <p class="hint">Факторы взаимосвязаны; проценты не приводятся, поскольку их вклад нельзя свести к универсальной формуле.</p>
+      <section class="factor-overview" aria-labelledby="factor-heading">
+        <h2 id="factor-heading">ЧЕТЫРЕ ГРУППЫ ФАКТОРОВ, ВЛИЯЮЩИХ НА ЗДОРОВЬЕ</h2>
+        <div class="factor-range-grid">
+          <article class="factor-range"><div><span>Образ жизни</span><strong>50–55%</strong></div></article>
+          <article class="factor-range"><div><span>Наследственность</span><strong>15–20%</strong></div></article>
+          <article class="factor-range"><div><span>Окружающая среда</span><strong>20–25%</strong></div></article>
+          <article class="factor-range"><div><span>Медицинское обеспечение</span><strong>10–15%</strong></div></article>
+        </div>
+        <p class="factor-source">По исторической оценке Межведомственной комиссии Совета безопасности Российской Федерации по охране здоровья населения (1994). Эти показатели представляют собой ориентировочную модель для населения, а не индивидуальный прогноз и не универсальный закон.</p>
+        <a class="factor-link" href="https://niioz.ru/upload/iblock/447/447dc497e6ead2a103f1429ad2f4cea1.pdf" target="_blank" rel="noopener noreferrer">Источник: НИИ организации здравоохранения и медицинского менеджмента</a>
+      </section>
       <h2>Основные параметры</h2>
       <div class="form-grid">
         <div class="field"><label for="birthDate">Дата рождения <span class="hint">(или укажите возраст)</span></label><input id="birthDate" type="date" max="${new Date().toISOString().slice(0, 10)}" data-path="personal.birthDate" ${valueAttr(p.birthDate)}></div>
         <div class="field"><label for="age">Возраст, полных лет</label><input id="age" type="number" min="1" max="120" inputmode="numeric" data-path="personal.age" ${valueAttr(p.age)}></div>
         <div class="field full"><span class="field-label">Биологический пол</span><div class="choice-row">
-          ${[["female", "Женский"], ["male", "Мужской"], ["intersex", "Интерсекс"], ["unspecified", "Не указывать"]].map(([val, label]) => `<label class="choice"><input type="radio" name="sex" value="${val}" data-path="personal.sex" ${p.sex === val ? "checked" : ""}> ${label}</label>`).join("")}
-        </div><small>Поле необязательное; укажите, только если хотите.</small></div>
+          ${[["male", "Мужской"], ["female", "Женский"]].map(([val, label]) => `<label class="choice"><input type="radio" name="sex" value="${val}" data-path="personal.sex" ${p.sex === val ? "checked" : ""}> ${label}</label>`).join("")}
+        </div></div>
         <div class="field"><label for="height">Рост, см <span class="required">*</span></label><input id="height" type="number" min="50" max="250" step="0.1" inputmode="decimal" data-path="personal.height" ${valueAttr(p.height)} required></div>
         <div class="field"><label for="weight">Вес, кг <span class="required">*</span></label><input id="weight" type="number" min="2" max="500" step="0.1" inputmode="decimal" data-path="personal.weight" ${valueAttr(p.weight)} required></div>
         <div class="field"><label for="waist">Окружность талии, см</label><input id="waist" type="number" min="20" max="250" step="0.1" inputmode="decimal" data-path="personal.waist" ${valueAttr(p.waist)}></div>
@@ -150,23 +172,25 @@
     return `<p class="eyebrow">ВАША ИНФОРМАЦИЯ</p><h1>Медицинские сведения</h1>
       <p class="intro">Заполняйте только то, чем хотите поделиться с собой. Диагнозы указывайте только если они установлены врачом.</p>
       <div class="section-heading"><div><h2>Диагнозы, установленные врачами</h2><p class="hint">Не указывайте здесь симптомы как диагноз.</p></div></div>
-      <div class="record-list" id="diagnosis-list">${state.diagnoses.map((value, index) => `<div class="record-editor">
-        <div class="record-editor-head"><strong>Диагноз ${index + 1}</strong>${state.diagnoses.length > 1 ? `<button class="button button-remove" type="button" data-remove-diagnosis="${index}" aria-label="Удалить диагноз ${index + 1}">Удалить</button>` : ""}</div>
-        <div class="field"><label for="diagnosis-${index}">Диагноз</label><input id="diagnosis-${index}" type="text" maxlength="1000" data-diagnosis="${index}" ${valueAttr(value)}></div>
-      </div>`).join("")}</div>
-      <button class="button button-add" id="add-diagnosis" type="button">＋ Добавить диагноз</button>
-      <div class="section-heading"><div><h2>Принимаемые лекарства</h2><p class="hint">Указывайте информацию с упаковки или назначения врача.</p></div><button class="button button-add" id="add-medicine" type="button">＋ Добавить препарат</button></div>
-      <div class="record-list">${state.medicines.length ? state.medicines.map((medicine, index) => `<div class="record-editor">
-        <div class="record-editor-head"><strong>Препарат ${index + 1}</strong><button class="button button-remove" type="button" data-remove-medicine="${index}">Удалить</button></div>
-        <div class="form-grid">
-          ${medicineField(index, "name", "Название", medicine.name)}
-          ${medicineField(index, "dose", "Дозировка", medicine.dose)}
-          ${medicineField(index, "frequency", "Кратность приёма", medicine.frequency)}
-          ${medicineField(index, "reason", "Причина назначения", medicine.reason)}
-          <div class="field"><label for="medicine-${index}-startDate">Дата начала</label><input id="medicine-${index}-startDate" type="date" data-medicine="${index}.startDate" ${valueAttr(medicine.startDate)}></div>
-          ${medicineField(index, "duration", "Продолжительность или постоянный приём", medicine.duration)}
-        </div>
-      </div>`).join("") : `<div class="muted-empty">Препараты не добавлены. Это поле можно оставить пустым.</div>`}</div>
+      <div class="record-list" id="diagnosis-list">${state.diagnoses.map((diagnosis, diagnosisIndex) => `<article class="diagnosis-editor">
+        <div class="record-editor-head"><strong class="diagnosis-label">ДИАГНОЗ № ${diagnosisIndex + 1}</strong>${state.diagnoses.length > 1 ? `<button class="button button-remove" type="button" data-remove-diagnosis="${diagnosisIndex}" aria-label="Удалить диагноз ${diagnosisIndex + 1}">Удалить диагноз</button>` : ""}</div>
+        <div class="field"><label for="diagnosis-${diagnosisIndex}">Название диагноза</label><input id="diagnosis-${diagnosisIndex}" type="text" maxlength="1000" data-diagnosis="${diagnosisIndex}" ${valueAttr(diagnosis.name)}></div>
+        <h3 class="medicine-heading">Принимаемые лекарства</h3>
+        <div class="record-list medicine-list">${diagnosis.medicines.length ? diagnosis.medicines.map((medicine, medicineIndex) =>
+          `<div class="record-editor medicine-editor">
+            <div class="record-editor-head"><strong>Препарат ${medicineIndex + 1}</strong><button class="button button-remove" type="button" data-remove-medicine="${diagnosisIndex}.${medicineIndex}" aria-label="Удалить препарат ${medicineIndex + 1} у диагноза ${diagnosisIndex + 1}">Удалить лекарство</button></div>
+            <div class="form-grid">
+              ${medicineField(diagnosisIndex, medicineIndex, "name", "Название препарата", medicine.name)}
+              ${medicineField(diagnosisIndex, medicineIndex, "dose", "Дозировка", medicine.dose)}
+              ${medicineField(diagnosisIndex, medicineIndex, "frequency", "Кратность приёма", medicine.frequency)}
+              ${medicineField(diagnosisIndex, medicineIndex, "reason", "Причина назначения", medicine.reason)}
+              <div class="field"><label for="medicine-${diagnosisIndex}-${medicineIndex}-startDate">Дата начала</label><input id="medicine-${diagnosisIndex}-${medicineIndex}-startDate" type="date" data-medicine="${diagnosisIndex}.${medicineIndex}.startDate" ${valueAttr(medicine.startDate)}></div>
+              ${medicineField(diagnosisIndex, medicineIndex, "duration", "Продолжительность или постоянный приём", medicine.duration)}
+            </div>
+          </div>`).join("") : `<div class="muted-empty">Лекарства для этого диагноза не добавлены.</div>`}</div>
+        <button class="button button-add" type="button" data-add-medicine="${diagnosisIndex}">＋ Добавить лекарство</button>
+      </article>`).join("")}</div>
+      <button class="button button-add" id="add-diagnosis" type="button">＋ Добавить следующий диагноз</button>
       <h2>Дополнительные медицинские сведения</h2>
       <div class="form-grid">
         ${textareaField("medical.allergies", "Аллергии", state.medical.allergies)}
@@ -176,8 +200,8 @@
       <p class="hint">Все разделы этой страницы можно не заполнять.</p>`;
   }
 
-  function medicineField(index, key, label, value) {
-    return `<div class="field"><label for="medicine-${index}-${key}">${label}</label><input id="medicine-${index}-${key}" type="text" maxlength="${key === "reason" ? 500 : 200}" data-medicine="${index}.${key}" ${valueAttr(value)}></div>`;
+  function medicineField(diagnosisIndex, medicineIndex, key, label, value) {
+    return `<div class="field"><label for="medicine-${diagnosisIndex}-${medicineIndex}-${key}">${label}</label><input id="medicine-${diagnosisIndex}-${medicineIndex}-${key}" type="text" maxlength="${key === "reason" ? 500 : 200}" data-medicine="${diagnosisIndex}.${medicineIndex}.${key}" ${valueAttr(value)}></div>`;
   }
   function textareaField(path, label, value, full) {
     return `<div class="field${full ? " full" : ""}"><label for="${path.replace(".", "-")}">${label}</label><textarea id="${path.replace(".", "-")}" maxlength="3000" data-path="${path}">${esc(value)}</textarea></div>`;
@@ -191,6 +215,7 @@
   function renderProducts() {
     return `<p class="eyebrow">ПИТАНИЕ</p><h1>Рекомендуемые продукты</h1>
       <p class="intro">Этот раздел подготовлен для будущих персональных рекомендаций. Сейчас сервис не подбирает продукты и не выполняет медицинскую проверку.</p>
+      ${referencesCompactMarkup()}
       <div class="recommendation-card"><p class="eyebrow">БУДУЩИЕ РЕКОМЕНДАЦИИ</p><h3>Персональные предложения пока не формируются</h3><p>В будущей версии карточка продукта может включать название, количество или условия употребления, пользу, ограничения, противопоказания, ссылки и уровень доказательности.</p></div>
       <div class="callout warning">Если будущая рекомендация разойдётся с советом лечащего врача, система должна показать основания и источники, а не объявлять врача неправым.</div>
       <h2>Проверить привычные продукты</h2><p class="hint">Добавьте продукты, которые вы употребляете, и укажите причину. Кнопка «Проверить» сейчас только показывает, что проверка в прототипе не выполняется.</p>
@@ -215,6 +240,17 @@
       <li><a href="https://www.who.int/news-room/fact-sheets/detail/physical-activity" target="_blank" rel="noopener noreferrer">Физическая активность — ВОЗ</a></li>
     </ul>`;
   }
+  function referencesCompactMarkup() {
+    return `<aside class="references-compact" aria-label="Справочники и источники">
+      <p>Справочники и источники</p>
+      <ul class="ref-links">
+        <li><a href="https://icd.who.int/" target="_blank" rel="noopener noreferrer">МКБ-11</a></li>
+        <li><a href="https://www.who.int/news-room/fact-sheets/detail/healthy-diet" target="_blank" rel="noopener noreferrer">Питание и диеты — ВОЗ</a></li>
+        <li><a href="https://fdc.nal.usda.gov/" target="_blank" rel="noopener noreferrer">Справочные данные о продуктах</a></li>
+        <li><a href="https://pubmed.ncbi.nlm.nih.gov/" target="_blank" rel="noopener noreferrer">Научные публикации — PubMed</a></li>
+      </ul>
+    </aside>`;
+  }
 
   function exerciseCards() {
     if (!state.checkedExercises.length) return `<div class="muted-empty">Упражнения не добавлены. Проверка в этой демонстрационной версии не проводится.</div>`;
@@ -223,6 +259,7 @@
   function renderActivity() {
     return `<p class="eyebrow">ДВИЖЕНИЕ</p><h1>Физическая активность и упражнения</h1>
       <p class="intro">Раздел для будущих персональных рекомендаций по активности и упражнениям с учётом ограничений. Сейчас рекомендации и медицинская проверка не выполняются.</p>
+      ${referencesCompactMarkup()}
       <div class="recommendation-card"><p class="eyebrow">БУДУЩИЕ РЕКОМЕНДАЦИИ</p><h3>Персональная программа пока не формируется</h3><p>Будущий раздел сможет содержать виды активности, упражнения и ЛФК, инструкции, интенсивность и продолжительность, противопоказания, безопасные альтернативы и источники.</p></div>
       <h2>Проверить упражнение</h2><p class="hint">Добавьте названия упражнений, чтобы сохранить список. Проверка сейчас не имитирует медицинскую оценку.</p>
       <div class="field"><label for="new-exercise">Название упражнения</label><input id="new-exercise" type="text" maxlength="200" placeholder="Например, название упражнения"></div>
@@ -236,14 +273,13 @@
   function printableValue(value) { return value ? esc(value).replace(/\n/g, "<br>") : "Не указано"; }
   function renderSummary() {
     const p = state.personal;
-    const diagnoses = state.diagnoses.filter(Boolean);
-    const medicines = state.medicines.filter((item) => Object.values(item).some(Boolean));
+    const diagnoses = state.diagnoses.filter((item) => item.name || item.medicines.some((medicine) => Object.values(medicine).some(Boolean)));
     return `<p class="eyebrow">ВАШ ЛИЧНЫЙ ДОКУМЕНТ</p><h1>Мои рекомендации</h1>
       <p class="intro">Здесь собраны данные, которые вы внесли. Персональные медицинские рекомендации не генерируются.</p>
       <div class="callout warning">Важно: этот документ не является назначением, диагнозом или оценкой безопасности. Обсуждайте решения о здоровье с лечащим врачом.</div>
       <h2>Профиль</h2><div class="summary-grid">
         <div class="summary-item"><strong>Возраст / дата рождения</strong><span>${p.age ? `${esc(p.age)} лет` : "Возраст не указан"}${p.birthDate ? `; ${esc(p.birthDate)}` : ""}</span></div>
-        <div class="summary-item"><strong>Биологический пол</strong><span>${esc(({ female: "Женский", male: "Мужской", intersex: "Интерсекс", unspecified: "Не указан" })[p.sex] || "Не указан")}</span></div>
+        <div class="summary-item"><strong>Биологический пол</strong><span>${esc(({ female: "Женский", male: "Мужской" })[p.sex] || "Не указан")}</span></div>
         <div class="summary-item"><strong>Рост / вес</strong><span>${p.height ? `${esc(p.height)} см` : "Не указан"} / ${p.weight ? `${esc(p.weight)} кг` : "Не указан"}</span></div>
         <div class="summary-item"><strong>Талия / активность</strong><span>${p.waist ? `${esc(p.waist)} см` : "Не указана"} / ${esc(({ low: "низкая", moderate: "умеренная", high: "высокая" })[p.activity] || "не указана")}</span></div>
       </div>
@@ -253,11 +289,13 @@
       ${state.checkedExercises.length ? `<div class="record-list">${state.checkedExercises.map((x) => `<article class="record-card"><h3>${esc(x.name || "Без названия")}</h3><p>Проверка не выполнялась.</p></article>`).join("")}</div>` : `<p class="hint">Упражнения не добавлены.</p>`}
       <h2>Сведения, внесённые пользователем</h2>
       <div class="summary-grid">
-        <div class="summary-item"><strong>Диагнозы, указанные пользователем</strong><span>${diagnoses.length ? diagnoses.map(esc).join("; ") : "Не указаны"}</span></div>
-        <div class="summary-item"><strong>Препараты, указанные пользователем</strong><span>${medicines.length ? medicines.map((x) => [
-          ["Название", x.name], ["Дозировка", x.dose], ["Кратность", x.frequency],
-          ["Причина назначения", x.reason], ["Дата начала", x.startDate], ["Продолжительность", x.duration]
-        ].filter(([, value]) => value).map(([label, value]) => `${label}: ${esc(value)}`).join("<br>")).join("<br><br>") : "Не указаны"}</span></div>
+        <div class="summary-item full"><strong>Диагнозы и связанные лекарства</strong><span>${diagnoses.length ? diagnoses.map((diagnosis, index) => {
+          const medicines = diagnosis.medicines.filter((medicine) => Object.values(medicine).some(Boolean));
+          return `<strong>ДИАГНОЗ № ${index + 1}: ${esc(diagnosis.name || "Название не указано")}</strong><br>${medicines.length ? medicines.map((medicine) => [
+            ["Название", medicine.name], ["Дозировка", medicine.dose], ["Кратность", medicine.frequency],
+            ["Причина назначения", medicine.reason], ["Дата начала", medicine.startDate], ["Продолжительность", medicine.duration]
+          ].filter(([, value]) => value).map(([label, value]) => `${label}: ${esc(value)}`).join("<br>")).join("<br><br>") : "Лекарства не указаны"}`;
+        }).join("<br><br>") : "Не указаны"}</span></div>
         <div class="summary-item"><strong>Аллергии</strong><span>${printableValue(state.medical.allergies)}</span></div>
         <div class="summary-item"><strong>Непереносимость</strong><span>${printableValue(state.medical.intolerances)}</span></div>
         <div class="summary-item"><strong>Другие ограничения</strong><span>${printableValue(state.medical.restrictions)}</span></div>
@@ -286,17 +324,19 @@
       const [group, key] = target.dataset.path.split(".");
       state[group][key] = target.value;
     } else if (target.matches("[data-diagnosis]")) {
-      state.diagnoses[Number(target.dataset.diagnosis)] = target.value;
+      const diagnosisIndex = Number(target.dataset.diagnosis);
+      if (state.diagnoses[diagnosisIndex]) state.diagnoses[diagnosisIndex].name = target.value;
     } else if (target.matches("[data-medicine]")) {
-      const [index, key] = target.dataset.medicine.split(".");
-      if (state.medicines[Number(index)]) state.medicines[Number(index)][key] = target.value;
+      const [diagnosisIndex, medicineIndex, key] = target.dataset.medicine.split(".");
+      const medicine = state.diagnoses[Number(diagnosisIndex)]?.medicines[Number(medicineIndex)];
+      if (medicine && key) medicine[key] = target.value;
     }
     persist();
   }
 
   function stateForFile() {
     const copy = JSON.parse(JSON.stringify(state));
-    copy.version = 1;
+    copy.version = 2;
     return JSON.stringify(copy).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026");
   }
 
@@ -326,16 +366,17 @@ ${standaloneSummary()}
 
   function standaloneSummary() {
     const p = state.personal;
-    const medicines = state.medicines.filter((x) => Object.values(x).some(Boolean));
-    const list = (items, formatter, empty) => items.length ? items.map((item) => `<div class="item">${formatter(item)}</div>`).join("") : `<p class="muted">${empty}</p>`;
+    const list = (items, formatter, empty) => items.length ? items.map((item, index) => `<div class="item">${formatter(item, index)}</div>`).join("") : `<p class="muted">${empty}</p>`;
     return `<h2>Профиль</h2><div class="item"><strong>Дата рождения / возраст:</strong> ${p.birthDate ? esc(p.birthDate) : "Не указана"} / ${p.age ? `${esc(p.age)} лет` : "Не указан"}<br>
-      <strong>Пол:</strong> ${esc(({ female: "Женский", male: "Мужской", intersex: "Интерсекс", unspecified: "Не указан" })[p.sex] || "Не указан")}<br><strong>Рост / вес:</strong> ${p.height ? `${esc(p.height)} см` : "Не указан"} / ${p.weight ? `${esc(p.weight)} кг` : "Не указан"}<br>
+      <strong>Пол:</strong> ${esc(({ female: "Женский", male: "Мужской" })[p.sex] || "Не указан")}<br><strong>Рост / вес:</strong> ${p.height ? `${esc(p.height)} см` : "Не указан"} / ${p.weight ? `${esc(p.weight)} кг` : "Не указан"}<br>
       <strong>Талия:</strong> ${p.waist ? `${esc(p.waist)} см` : "Не указана"}<br><strong>Активность:</strong> ${esc(({ low: "Низкая", moderate: "Умеренная", high: "Высокая" })[p.activity] || "Не указана")}</div>
-      <h2>Диагнозы (указаны пользователем)</h2>${list(state.diagnoses.filter(Boolean), esc, "Не указаны.")}
-      <h2>Препараты (указаны пользователем)</h2>${list(medicines, (x) => [
-        ["Название", x.name], ["Дозировка", x.dose], ["Кратность", x.frequency],
-        ["Причина назначения", x.reason], ["Дата начала", x.startDate], ["Продолжительность", x.duration]
-      ].filter(([, value]) => value).map(([label, value]) => `<strong>${label}:</strong> ${esc(value)}`).join("<br>"), "Не указаны.")}
+      <h2>Диагнозы и связанные лекарства</h2>${list(state.diagnoses.filter((diagnosis) => diagnosis.name || diagnosis.medicines.some((medicine) => Object.values(medicine).some(Boolean))), (diagnosis, diagnosisIndex) => {
+        const medicines = diagnosis.medicines.filter((medicine) => Object.values(medicine).some(Boolean));
+        return `<strong>ДИАГНОЗ № ${diagnosisIndex + 1}: ${esc(diagnosis.name || "Название не указано")}</strong><br>${medicines.length ? medicines.map((medicine) => [
+          ["Название препарата", medicine.name], ["Дозировка", medicine.dose], ["Кратность приёма", medicine.frequency],
+          ["Причина назначения", medicine.reason], ["Дата начала", medicine.startDate], ["Продолжительность", medicine.duration]
+        ].filter(([, value]) => value).map(([label, value]) => `<strong>${label}:</strong> ${esc(value)}`).join("<br>")).join("<br><br>") : "Лекарства не указаны."}`;
+      }, "Не указаны.")}
       <h2>Дополнительные сведения</h2><div class="item"><strong>Аллергии:</strong> ${printableValue(state.medical.allergies)}<br><strong>Непереносимость:</strong> ${printableValue(state.medical.intolerances)}<br><strong>Ограничения:</strong> ${printableValue(state.medical.restrictions)}</div>
       <h2>Привычные продукты (проверка не выполнялась)</h2>${list(state.checkedProducts, (x) => `<strong>${esc(x.name || "Без названия")}</strong><br>Причина: ${printableValue(x.reason)}`, "Не добавлены.")}
       <h2>Упражнения (проверка не выполнялась)</h2>${list(state.checkedExercises, (x) => esc(x.name || "Без названия"), "Не добавлены.")}
@@ -404,10 +445,10 @@ ${standaloneSummary()}
     const target = event.target.closest("button");
     if (!target) return;
     if (target.dataset.goStep !== undefined) { navigate(Number(target.dataset.goStep)); return; }
-    if (target.id === "add-diagnosis") { state.diagnoses.push(""); persist(); render(); return; }
-    if (target.dataset.removeDiagnosis !== undefined) { state.diagnoses.splice(Number(target.dataset.removeDiagnosis), 1); if (!state.diagnoses.length) state.diagnoses.push(""); persist(); render(); return; }
-    if (target.id === "add-medicine") { state.medicines.push({ name: "", dose: "", frequency: "", reason: "", startDate: "", duration: "" }); persist(); render(); return; }
-    if (target.dataset.removeMedicine !== undefined) { state.medicines.splice(Number(target.dataset.removeMedicine), 1); persist(); render(); return; }
+    if (target.id === "add-diagnosis") { state.diagnoses.push({ name: "", medicines: [] }); persist(); render(); return; }
+    if (target.dataset.removeDiagnosis !== undefined) { state.diagnoses.splice(Number(target.dataset.removeDiagnosis), 1); if (!state.diagnoses.length) state.diagnoses.push({ name: "", medicines: [] }); persist(); render(); return; }
+    if (target.dataset.addMedicine !== undefined) { const diagnosis = state.diagnoses[Number(target.dataset.addMedicine)]; if (diagnosis) diagnosis.medicines.push({ name: "", dose: "", frequency: "", reason: "", startDate: "", duration: "" }); persist(); render(); return; }
+    if (target.dataset.removeMedicine !== undefined) { const [diagnosisIndex, medicineIndex] = target.dataset.removeMedicine.split(".").map(Number); if (state.diagnoses[diagnosisIndex]) state.diagnoses[diagnosisIndex].medicines.splice(medicineIndex, 1); persist(); render(); return; }
     if (target.id === "add-product") { addProduct(); return; }
     if (target.dataset.removeProduct !== undefined) { state.checkedProducts.splice(Number(target.dataset.removeProduct), 1); persist(); render(); return; }
     if (target.id === "check-products") { byId("product-check-result").innerHTML = `<div class="check-result">В демонстрационной версии медицинская проверка не выполняется. Никакие выводы о безопасности продукта не сделаны.</div>`; return; }
